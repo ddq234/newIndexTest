@@ -26,9 +26,8 @@ services:
       # 初始化数据库（首次启动时自动执行）
       - ./backEnd/sql/mokatest_full_schema.sql:/docker-entrypoint-initdb.d/01-schema.sql
       - ${QA_INIT_SQL:-./backEnd/sql/empty.sql}:/docker-entrypoint-initdb.d/02-data.sql
-    ports:
-      # 如需从服务器外部连接 MySQL，保持映射；生产环境建议删除
-      - "${MYSQL_PORT:-3306}:3306"
+    # 不对外映射端口：MySQL 仅通过 mokatest-net 内部网络访问，
+    # 避免在有公网 IP 的服务器上把 3306 暴露给全网
     # 低内存 MySQL 配置
     command: >
       --default-authentication-plugin=mysql_native_password
@@ -94,8 +93,8 @@ services:
       STORAGE_MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-minioadmin}
       # 默认通过后端代理访问文件，避免前端跨域
       STORAGE_MINIO_USE_PROXY: "true"
-    ports:
-      - "${BACKEND_PORT:-7529}:7529"
+    # 不对外映射端口：前端 nginx 通过内部服务名 backend:7529 代理 /api 与 /api/ws，
+    # 后端 API 无需暴露到公网
     # 资源限制：2C4G 服务器专用
     deploy:
       resources:
@@ -144,9 +143,8 @@ services:
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minioadmin}
     volumes:
       - minio_data:/data
-    ports:
-      - "${MINIO_API_PORT:-9000}:9000"
-      - "${MINIO_CONSOLE_PORT:-9001}:9001"
+    # 不对外映射端口：MinIO 仅由后端通过 mokatest-net 内部网络访问
+    # （STORAGE_MINIO_USE_PROXY=true，文件由后端代理转发），避免暴露 9000/9001
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
       interval: 10s

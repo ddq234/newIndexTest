@@ -1,0 +1,2 @@
+-- 占位文件：保证 docker-compose 中 QA_INIT_SQL 为空时的挂载源存在。
+-- 留空表示只初始化表结构（01-schema.sql）与 RBAC 默认账号，不加载演示数据。
