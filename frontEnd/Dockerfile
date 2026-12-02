@@ -24,11 +24,16 @@ RUN yarn install --frozen-lockfile
 COPY . .
 
 # 构建生产包
-# 堆上限必须低于容器内存上限，否则 V8 分配失败直接 abort（exit 134）；
-# ACR 构建机配额未知，这里按 cgroup 实际配额取 3/4，读不到就退回 2048MB
+# 堆上限必须低于容器内存上限，否则 V8 分配失败直接 abort（exit 134）。
+# 可用 --build-arg NODE_HEAP_MB=4096 覆盖；未指定时按 cgroup 实际配额取 3/4。
+# 注意：buildkit 构建容器常常读不到 memory.max（cgroup 命名空间隔离），
+# 此时退回 NODE_HEAP_MB（默认 3072MB）。2C4G 机器直接给 2048 会在 vite
+# transforming 阶段吃满堆（exit 134），所以默认值调高，并要求宿主有 swap 兜底。
+ARG NODE_HEAP_MB=3072
 RUN LIMIT=$( (cat /sys/fs/cgroup/memory/memory.limit_in_bytes 2>/dev/null; \
               cat /sys/fs/cgroup/memory.max 2>/dev/null) | grep -E '^[0-9]+$' | sort -n | head -1 ); \
     MB=$(( ${LIMIT:-0} / 1048576 )); \
+    [ "$MB" -eq 0 ] && MB=${NODE_HEAP_MB}; \
     [ "$MB" -lt 1024 ] && MB=2048; \
     [ "$MB" -gt 4096 ] && MB=3072; \
     echo "cgroup mem limit: ${LIMIT:-unknown} bytes, heap ${MB}MB"; \
@@ -50,7 +55,9 @@ RUN apk add --no-cache tzdata && \
 
 EXPOSE 80
 
+# 必须用 127.0.0.1 而不是 localhost：nginx 默认只监听 IPv4，
+# 容器内 localhost 会先解析到 ::1，busybox wget 直接 Connection refused
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
-  CMD wget -qO- http://localhost/ || exit 1
+  CMD wget -qO- http://127.0.0.1/ || exit 1
 
 CMD ["nginx", "-g", "daemon off;"]
