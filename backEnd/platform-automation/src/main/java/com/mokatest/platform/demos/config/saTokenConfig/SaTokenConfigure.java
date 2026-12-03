@@ -31,6 +31,8 @@ public class SaTokenConfigure implements WebMvcConfigurer {
                 .addPathPatterns("/**")
                 .excludePathPatterns("/user/login")
                 .excludePathPatterns("/user/register")
+                // 注册开关查询、短信验证码发送：注册前调用，必须免登录
+                .excludePathPatterns("/auth/**")
                 .excludePathPatterns("/error")
                 .excludePathPatterns("/file/image/**")
                 .excludePathPatterns("/file/preview/**")
@@ -56,6 +58,8 @@ public class SaTokenConfigure implements WebMvcConfigurer {
                 .addPathPatterns("/**")
                 .excludePathPatterns("/user/login")
                 .excludePathPatterns("/user/register")
+                // 注册开关查询、短信验证码发送：注册前调用，必须免登录
+                .excludePathPatterns("/auth/**")
                 .excludePathPatterns("/error")
                 .excludePathPatterns("/file/image/**")
                 .excludePathPatterns("/file/preview/**")

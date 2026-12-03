@@ -147,6 +147,34 @@ MySQL 只绑定宿主机 `127.0.0.1:3306`，公网不可达，用 IDEA 自带的
    认证用密码或私钥），代理主机 `127.0.0.1`、代理端口 `3306`。
 4. 测试连接 → 确定。
 
+## 注册与短信验证码（默认关闭）
+
+注册默认关闭，需要开号时再临时打开，两级开关都在 `.env`：
+
+| 配置项 | 默认值 | 作用 |
+| --- | --- | --- |
+| `REGISTER_ENABLED` | `false` | 注册总开关，关闭时 `/api/user/register` 直接拒绝，前端不显示注册入口 |
+| `SMS_ENABLED` | `false` | 验证码发送开关，关闭时不生成、不发送验证码 |
+| `SMS_PROVIDER` | `log` | `log`：验证码打印到后端日志；`tencent`：腾讯云短信（需先补实现） |
+
+开启步骤：
+
+```bash
+# 1. 修改 .env：REGISTER_ENABLED=true、SMS_ENABLED=true
+# 2. 只重启后端
+docker compose up -d backend
+# 3. log 通道下查看验证码
+docker compose logs -f backend | grep "\[SMS\]"
+```
+
+4. 登录页出现「注册账号」，填手机号 → 获取验证码 → 用户名/密码；注册成功自动登录，并自动创建「个人_xxx」团队。
+
+频控与有效期：同一手机号 60s 一次、每天最多 10 次；同一 IP 每小时 10 次；验证码 5 分钟有效、输错 5 次作废。
+
+接入真实短信：实现 `backEnd/.../register/sms/TencentSmsSender.java`（引入腾讯云短信 SDK 并配置 SecretId/Key、签名、模板 ID），再把 `SMS_PROVIDER` 改成 `tencent`。
+
+安全提示：注册页目前走 HTTP 明文，长期开放注册建议先上 HTTPS；平时记得把两个开关改回 `false`。
+
 ## 项目结构
 
 ```

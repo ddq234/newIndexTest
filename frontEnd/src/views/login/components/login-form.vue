@@ -55,11 +55,16 @@
         </a-button>
       </a-space>
     </a-form>
+    <div v-if="registerEnabled" class="login-form-register">
+      <span>{{ $t('login.form.noAccount') }}</span>
+      <a-link @click="registerVisible = true">{{ $t('login.form.register') }}</a-link>
+    </div>
+    <RegisterModal v-model:visible="registerVisible" @success="handleRegisterSuccess"/>
   </div>
 </template>
 
 <script lang="ts" setup>
-import {reactive} from 'vue';
+import {onMounted, reactive, ref} from 'vue';
 import {useRouter} from 'vue-router';
 import {Message} from '@arco-design/web-vue';
 import {ValidatedError} from '@arco-design/web-vue/es/form/interface';
@@ -67,7 +72,9 @@ import {useI18n} from 'vue-i18n';
 import {useStorage} from '@vueuse/core';
 import {useUserStore} from '@/store';
 import useLoading from '@/hooks/loading';
+import {getAuthPublicConfig} from '@/api/MyApi/user';
 import type {LoginData} from '@/api/MyApi/user';
+import RegisterModal from './register-modal.vue';
 
 const router = useRouter();
 const {t} = useI18n();
@@ -93,28 +100,31 @@ const handleSubmit = async ({
 }) => {
   if (loading.value) return;
   if (!errors) {
-    setLoading(true);
-    try {
-      await userStore.login(values as LoginData);
-      // 拉取当前登录用户信息（role 等），供后续 isSuperAdmin 等判断使用
-      await userStore.info();
-      const {rememberPassword} = loginConfig.value;
-      const {username, password} = values;
-      // 实际生产环境需要进行加密存储。
-      // The actual production environment requires encrypted storage.
-      loginConfig.value.username = rememberPassword ? username : '';
-      loginConfig.value.password = rememberPassword ? password : '';
+    await doLogin(values as LoginData);
+  }
+};
 
-      // 登录成功后根据角色进入不同首页
-      if (userStore.role === 'super_admin') {
-        await router.push({ name: 'AdminOverview' });
-      } else {
-        await router.push({ name: 'TeamWorkspace' });
-      }
-      Message.success(t('login.form.login.success'));
-    } finally {
-      setLoading(false);
+const doLogin = async (credentials: LoginData) => {
+  setLoading(true);
+  try {
+    await userStore.login(credentials);
+    // 拉取当前登录用户信息（role 等），供后续 isSuperAdmin 等判断使用
+    await userStore.info();
+    const {rememberPassword} = loginConfig.value;
+    // 实际生产环境需要进行加密存储。
+    // The actual production environment requires encrypted storage.
+    loginConfig.value.username = rememberPassword ? credentials.username : '';
+    loginConfig.value.password = rememberPassword ? credentials.password : '';
+
+    // 登录成功后根据角色进入不同首页
+    if (userStore.role === 'super_admin') {
+      await router.push({ name: 'AdminOverview' });
+    } else {
+      await router.push({ name: 'TeamWorkspace' });
     }
+    Message.success(t('login.form.login.success'));
+  } finally {
+    setLoading(false);
   }
 };
 
@@ -125,6 +135,31 @@ const setRememberPassword = (value: boolean) => {
 
 const handleForgetPassword = () => {
   Message.info('忘记密码请联系管理员重置');
+};
+
+// 注册入口由后端开关决定：REGISTER_ENABLED + SMS_ENABLED 都打开才显示
+const registerEnabled = ref(false);
+const registerVisible = ref(false);
+
+onMounted(async () => {
+  try {
+    const res: any = await getAuthPublicConfig();
+    registerEnabled.value = !!res?.data?.registerEnabled;
+  } catch (e) {
+    // 开关查询失败按「不显示注册入口」处理，不能影响正常登录
+    registerEnabled.value = false;
+  }
+});
+
+const handleRegisterSuccess = async ({username, password}: { username: string; password: string }) => {
+  registerVisible.value = false;
+  try {
+    await doLogin({username, password});
+  } catch (e) {
+    // 自动登录失败时回填用户名，让用户可以直接手动登录
+    userInfo.username = username;
+    userInfo.password = '';
+  }
 };
 </script>
 
@@ -160,6 +195,17 @@ const handleForgetPassword = () => {
     height: 32px;
     color: rgb(var(--red-6));
     line-height: 32px;
+  }
+
+  &-register {
+    margin-top: 16px;
+    text-align: center;
+    font-size: 14px;
+    color: var(--color-text-3);
+
+    :deep(.arco-link) {
+      margin-left: 4px;
+    }
   }
 
   &-password-actions {

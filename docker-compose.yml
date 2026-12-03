@@ -95,6 +95,10 @@ services:
       STORAGE_MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-minioadmin}
       # 默认通过后端代理访问文件，避免前端跨域
       STORAGE_MINIO_USE_PROXY: "true"
+      # 注册开关（默认关闭）：需要临时开放注册时，改 .env 后 docker compose up -d backend
+      REGISTER_ENABLED: ${REGISTER_ENABLED:-false}
+      SMS_ENABLED: ${SMS_ENABLED:-false}
+      SMS_PROVIDER: ${SMS_PROVIDER:-log}
       # 远程调试（JDWP）：JDWP 无鉴权，端口只绑宿主机回环 + SSH 隧道访问，
       # 切勿把 5005 加进云防火墙；不需要调试时在 .env 里把 BACKEND_JDWP_OPTS 置空
       JAVA_TOOL_OPTIONS: "${BACKEND_JDWP_OPTS:--agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:5005}"

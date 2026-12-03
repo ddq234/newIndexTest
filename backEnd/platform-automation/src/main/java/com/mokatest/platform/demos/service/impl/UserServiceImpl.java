@@ -28,10 +28,13 @@ import com.mokatest.platform.demos.mapper.RoleMapper;
 import com.mokatest.platform.demos.mapper.TeamMapper;
 import com.mokatest.platform.demos.mapper.TeamMemberMapper;
 import com.mokatest.platform.demos.mapper.UserMapper;
+import com.mokatest.platform.demos.register.RegisterProperties;
+import com.mokatest.platform.demos.service.SmsCodeService;
 import com.mokatest.platform.demos.service.UserService;
 import jakarta.annotation.Resource;
 import org.springframework.beans.BeanUtils;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -71,16 +74,28 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
     @Resource
     private com.mokatest.platform.demos.operationlog.service.SysLoginLogService sysLoginLogService;
 
+    @Resource
+    private RegisterProperties registerProperties;
+
+    @Resource
+    private SmsCodeService smsCodeService;
+
     @Override
     @Transactional
     public SaResult register(UserInfoDTO userInfoDTO) {
+        // 注册总开关：默认关闭，需要临时开放时由运维打开 REGISTER_ENABLED
+        if (!registerProperties.isEnabled()) {
+            return SaResult.error("注册功能未开启，请联系管理员开通账号");
+        }
         if (userInfoDTO == null) {
             return SaResult.error("用户信息不能为空");
         }
         String username = userInfoDTO.getUsername();
         String password = userInfoDTO.getPassword();
-        if (username == null || password == null) {
-            return SaResult.error("用户名或密码不能为空");
+        String phone = userInfoDTO.getPhone() == null ? "" : userInfoDTO.getPhone().trim();
+        String code = userInfoDTO.getCode() == null ? "" : userInfoDTO.getCode().trim();
+        if (username == null || password == null || phone.isEmpty() || code.isEmpty()) {
+            return SaResult.error("手机号、验证码、用户名、密码均不能为空");
         }
 
         // 判断账号是否合法
@@ -99,19 +114,38 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
             return SaResult.error("密码只能包含字母、数字和下划线");
         }
 
+        // 手机号唯一（注册即绑定手机号，用于验证码校验与后续找回）
+        if (userMapper.selectCount(new QueryWrapper<User>().eq("phone", phone)) > 0) {
+            return SaResult.error("该手机号已被注册");
+        }
+
         // 判断用户名是否重复
         QueryWrapper<User> userQueryWrapper = new QueryWrapper<>();
         userQueryWrapper.eq("username", username);
         if (userMapper.selectOne(userQueryWrapper) != null) {
             return SaResult.error("用户名已存在");
         }
+
+        // 前面字段都校验通过后再消费验证码，避免拼错用户名时白白浪费一个码
+        String verifyError = smsCodeService.verifyAndConsume(phone, code, "register");
+        if (verifyError != null) {
+            return SaResult.error(verifyError);
+        }
+
         User user = new User();
         user.setUsername(username);
+        user.setPhone(phone);
         UUID salt = UUID.randomUUID();
         user.setSalt(salt.toString());
         // 密码加密
         user.setPassword(SaSecureUtil.aesEncrypt(salt.toString(), password));
-        int insert = userMapper.insert(user);
+        int insert;
+        try {
+            insert = userMapper.insert(user);
+        } catch (DuplicateKeyException e) {
+            // 并发注册时唯一索引兜底
+            return SaResult.error("用户名或手机号已被注册");
+        }
         if (insert <= 0) {
             return SaResult.error("注册失败");
         }

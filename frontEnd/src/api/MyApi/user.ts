@@ -13,6 +13,21 @@ export interface LoginRes {
     token: string;
 }
 
+/** 注册需要手机号 + 短信验证码 */
+export interface RegisterData {
+    username: string;
+    password: string;
+    phone: string;
+    code: string;
+}
+
+/** 注册开关（由后端下发，避免前端重新打包） */
+export interface AuthPublicConfig {
+    registerEnabled: boolean;
+    smsEnabled: boolean;
+    smsProvider: string;
+}
+
 export function login(data: LoginData) {
     return axios.post<LoginRes>('/api/user/login', data);
 }
@@ -21,8 +36,18 @@ export function logout() {
     return axios.post<LoginRes>('/api/user/logout');
 }
 
-export function register(registerData: LoginData) {
+export function register(registerData: RegisterData) {
     return axios.post<LoginRes>('/api/user/register', registerData);
+}
+
+/** 查询注册/短信开关：决定登录页是否显示注册入口 */
+export function getAuthPublicConfig() {
+    return axios.get<AuthPublicConfig>('/api/auth/public-config');
+}
+
+/** 发送注册验证码（60 秒内同一手机号只能发一次） */
+export function sendSmsCode(phone: string) {
+    return axios.post('/api/auth/sms/send', {phone});
 }
 
 export function getUserInfo() {

@@ -88,3 +88,16 @@ mokatest:
     port: ${QDRANT_PORT:6334}  # gRPC 端口（QdrantEmbeddingStore 走 gRPC，非 REST 6333）
     api-key: ${QDRANT_API_KEY:}
     use-tls: ${QDRANT_USE_TLS:false}  # 本地 Qdrant 默认不开 gRPC TLS；云 Qdrant 才需要 true
+
+  # 注册与短信验证码（默认全部关闭：平时不开放注册，需要时再打开）
+  # 打开顺序：先在 .env 里设 SMS_ENABLED=true、REGISTER_ENABLED=true，再 docker compose up -d backend
+  register:
+    enabled: ${REGISTER_ENABLED:false}
+    sms-enabled: ${SMS_ENABLED:false}
+    # 发送通道：log-只打后端日志（无需服务商账号）；tencent-腾讯云短信（需先补实现与密钥）
+    sms-provider: ${SMS_PROVIDER:log}
+    code-ttl-seconds: ${SMS_CODE_TTL:300}
+    send-interval-seconds: ${SMS_SEND_INTERVAL:60}
+    daily-limit: ${SMS_DAILY_LIMIT:10}
+    ip-hourly-limit: ${SMS_IP_HOURLY_LIMIT:10}
+    max-attempts: ${SMS_MAX_ATTEMPTS:5}
