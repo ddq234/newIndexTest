@@ -119,6 +119,34 @@ yarn dev
 
 前端默认端口：`5173`（Vite 默认）
 
+## 远程调试（IDEA）
+
+后端容器通过 JDWP 暴露调试端口，只绑定宿主机 `127.0.0.1:5005`，必须经 SSH 隧道访问。
+JDWP 无鉴权，**不要**把 5005 加进云防火墙。
+
+```bash
+# 1. 本地建隧道（保持前台运行，Windows 用 PowerShell 的 ssh 亦可）
+ssh -N -L 5005:127.0.0.1:5005 ubuntu@<服务器IP>
+```
+
+2. IDEA 打开 `backEnd` 目录（Maven 工程），新建 **Remote JVM Debug**：Host `127.0.0.1`、Port `5005`，
+   classpath 选 `platform-starter`，点 Debug 看到 `Connected to the target VM` 即可下断点。
+3. 改完 compose 首次生效：`docker compose up -d backend`（仅重启后端，约 1 分钟）。
+4. 关闭调试：在 `.env` 里把 `BACKEND_JDWP_OPTS=` 置空，再 `docker compose up -d backend`。
+
+注意：线上 jar 必须由当前源码构建，否则断点行号会错位。
+
+## 数据库连接（IDEA / DataGrip）
+
+MySQL 只绑定宿主机 `127.0.0.1:3306`，公网不可达，用 IDEA 自带的 SSH 隧道连：
+
+1. Database 工具窗口 → `+` → 数据源 → MySQL。
+2. **常规**：主机 `localhost`、端口 `3306`、用户 `root`、密码取 `.env` 的 `MYSQL_ROOT_PASSWORD`、
+   URL `jdbc:mysql://localhost:3306/mokatest?serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true`。
+3. **SSH/SSL**：勾选「使用 SSH 隧道」，新建 SSH 配置（主机 `<服务器IP>`、端口 `22`、用户 `ubuntu`、
+   认证用密码或私钥），代理主机 `127.0.0.1`、代理端口 `3306`。
+4. 测试连接 → 确定。
+
 ## 项目结构
 
 ```

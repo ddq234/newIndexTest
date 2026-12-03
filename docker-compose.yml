@@ -26,8 +26,10 @@ services:
       # 初始化数据库（首次启动时自动执行）
       - ./backEnd/sql/mokatest_full_schema.sql:/docker-entrypoint-initdb.d/01-schema.sql
       - ${QA_INIT_SQL:-./backEnd/sql/empty.sql}:/docker-entrypoint-initdb.d/02-data.sql
-    # 不对外映射端口：MySQL 仅通过 mokatest-net 内部网络访问，
-    # 避免在有公网 IP 的服务器上把 3306 暴露给全网
+    # MySQL 仅供 mokatest-net 内部网络访问；宿主只绑 127.0.0.1，
+    # 给 IDEA / DataGrip 之类用 SSH 隧道连库，不对公网暴露
+    ports:
+      - "127.0.0.1:${MYSQL_PORT:-3306}:3306"
     # 低内存 MySQL 配置
     command: >
       --default-authentication-plugin=mysql_native_password
@@ -93,8 +95,14 @@ services:
       STORAGE_MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-minioadmin}
       # 默认通过后端代理访问文件，避免前端跨域
       STORAGE_MINIO_USE_PROXY: "true"
-    # 不对外映射端口：前端 nginx 通过内部服务名 backend:7529 代理 /api 与 /api/ws，
-    # 后端 API 无需暴露到公网
+      # 远程调试（JDWP）：JDWP 无鉴权，端口只绑宿主机回环 + SSH 隧道访问，
+      # 切勿把 5005 加进云防火墙；不需要调试时在 .env 里把 BACKEND_JDWP_OPTS 置空
+      JAVA_TOOL_OPTIONS: "${BACKEND_JDWP_OPTS:--agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:5005}"
+    # 7529 不对外映射：前端 nginx 通过内部服务名 backend:7529 代理 /api 与 /api/ws，
+    # 后端 API 无需暴露到公网。
+    # 只把 JDWP 调试端口绑到宿主机 127.0.0.1，远程调试先建 SSH 隧道再连（见 README）
+    ports:
+      - "127.0.0.1:${DEBUG_JDWP_PORT:-5005}:5005"
     # 资源限制：2C4G 服务器专用
     deploy:
       resources:
