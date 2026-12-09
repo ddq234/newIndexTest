@@ -7,6 +7,14 @@ import {UserQueryDTO} from "@/types/dto/queryDTO/UserQueryDTO";
 export interface LoginData {
     username: string;
     password: string;
+    captchaId?: string;
+    captchaCode?: string;
+}
+
+/** 图片验证码 */
+export interface CaptchaData {
+    captchaId: string;
+    image: string;
 }
 
 export interface LoginRes {
@@ -32,6 +40,11 @@ export function login(data: LoginData) {
     return axios.post<LoginRes>('/api/user/login', data);
 }
 
+/** 获取图片验证码（登录、注册发送短信前使用） */
+export function getCaptcha() {
+    return axios.get<CaptchaData>('/api/auth/captcha');
+}
+
 export function logout() {
     return axios.post<LoginRes>('/api/user/logout');
 }
@@ -45,9 +58,9 @@ export function getAuthPublicConfig() {
     return axios.get<AuthPublicConfig>('/api/auth/public-config');
 }
 
-/** 发送注册验证码（60 秒内同一手机号只能发一次） */
-export function sendSmsCode(phone: string) {
-    return axios.post('/api/auth/sms/send', {phone});
+/** 发送注册验证码（需图片验证码，60 秒内同一手机号只能发一次） */
+export function sendSmsCode(data: { phone: string; captchaId: string; captchaCode: string }) {
+    return axios.post('/api/auth/sms/send', data);
 }
 
 export function getUserInfo() {
@@ -76,19 +89,17 @@ export function getUserList() {
 }
 
 /**
+ * 获取当前登录用户的个人码（用于团队邀请）
+ */
+export function getMyUserCode() {
+    return axios.get<string>('/api/user/myCode');
+}
+
+/**
  * 分页获取用户列表
  */
 export function getUserListByPage(queryDto:UserQueryDTO){
     return axios.post<UserVO[]>('/api/user/getUserListByPage',queryDto);
-}
-
-/**
- * 获取可邀请加入指定团队的用户列表
- */
-export function getInviteUserList(teamId: string | number) {
-    return axios.get<UserVO[]>('/api/user/getInviteUserList', {
-        params: { teamId }
-    });
 }
 
 /**

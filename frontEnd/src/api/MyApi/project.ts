@@ -31,6 +31,14 @@ export function allProject() {
 
 
 /**
+ * 获取当前用户相关的项目（超管也只看自己参与的）
+ */
+export function myProject() {
+    return axios.get<Project[]>('/api/project/myProject');
+}
+
+
+/**
  * 获取指定团队的项目
  */
 export function getProjectListByTeamId(teamId: string) {

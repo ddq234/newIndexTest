@@ -46,6 +46,16 @@ public class ProjectController {
     }
 
     /**
+     * 获取当前登录用户相关的项目（创建/负责/被授权/管理的团队项目）
+     * 与 allProject 不同：超管也不会返回全平台项目
+     */
+    @RequestMapping("/myProject")
+    public ResponseVO myProject() {
+        List<Project> projects = projectService.myProject();
+        return ResponseVO.success(projects);
+    }
+
+    /**
      * 根据ID获取项目
      * 权限：project:view
      */

@@ -29,8 +29,11 @@ import com.mokatest.platform.demos.mapper.TeamMapper;
 import com.mokatest.platform.demos.mapper.TeamMemberMapper;
 import com.mokatest.platform.demos.mapper.UserMapper;
 import com.mokatest.platform.demos.register.RegisterProperties;
+import com.mokatest.platform.demos.service.AuthRateLimitService;
+import com.mokatest.platform.demos.service.CaptchaService;
 import com.mokatest.platform.demos.service.SmsCodeService;
 import com.mokatest.platform.demos.service.UserService;
+import com.mokatest.platform.demos.util.PersonalCodeUtil;
 import jakarta.annotation.Resource;
 import org.springframework.beans.BeanUtils;
 import org.springframework.context.ApplicationEventPublisher;
@@ -80,15 +83,27 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
     @Resource
     private SmsCodeService smsCodeService;
 
+    @Resource
+    private CaptchaService captchaService;
+
+    @Resource
+    private AuthRateLimitService authRateLimitService;
+
     @Override
     @Transactional
-    public SaResult register(UserInfoDTO userInfoDTO) {
+    public SaResult register(UserInfoDTO userInfoDTO, String ip) {
         // 注册总开关：默认关闭，需要临时开放时由运维打开 REGISTER_ENABLED
         if (!registerProperties.isEnabled()) {
             return SaResult.error("注册功能未开启，请联系管理员开通账号");
         }
         if (userInfoDTO == null) {
             return SaResult.error("用户信息不能为空");
+        }
+        // 同一 IP + 手机号短信验证码输错达到上限后禁止注册
+        String registerPhone = userInfoDTO.getPhone() == null ? "" : userInfoDTO.getPhone().trim();
+        String registerBlocked = authRateLimitService.checkRegisterBlocked(ip, registerPhone);
+        if (registerBlocked != null) {
+            return SaResult.error(registerBlocked);
         }
         String username = userInfoDTO.getUsername();
         String password = userInfoDTO.getPassword();
@@ -129,12 +144,17 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
         // 前面字段都校验通过后再消费验证码，避免拼错用户名时白白浪费一个码
         String verifyError = smsCodeService.verifyAndConsume(phone, code, "register");
         if (verifyError != null) {
+            // 只把「短信验证码输错」计入 IP 注册失败次数，手机号/用户名重复等不计数
+            if (verifyError.contains("验证码不正确")) {
+                authRateLimitService.recordRegisterFailure(ip, registerPhone);
+            }
             return SaResult.error(verifyError);
         }
 
         User user = new User();
         user.setUsername(username);
         user.setPhone(phone);
+        user.setUserCode(generateUniqueUserCode());
         UUID salt = UUID.randomUUID();
         user.setSalt(salt.toString());
         // 密码加密
@@ -150,16 +170,26 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
             return SaResult.error("注册失败");
         }
         eventPublisher.publishEvent(new UserAddEvent(this, user.getId().toString()));
+        authRateLimitService.clearRegisterFailures(ip, registerPhone);
         return SaResult.ok("注册成功");
     }
 
     @Override
-    public SaResult login(UserInfoDTO userInfoDTO) {
+    public SaResult login(UserInfoDTO userInfoDTO, String ip) {
         if (userInfoDTO == null) {
             return SaResult.error("用户信息不能为空");
         }
         String username = userInfoDTO.getUsername();
         String password = userInfoDTO.getPassword();
+        // 精确层按 IP + 用户名限流，兜底层按 IP 限流
+        String loginBlocked = authRateLimitService.checkLoginBlocked(ip, username);
+        if (loginBlocked != null) {
+            return SaResult.error(loginBlocked);
+        }
+        // 图片验证码一次性消费，失败后前端必须刷新
+        if (!captchaService.validate(userInfoDTO.getCaptchaId(), userInfoDTO.getCaptchaCode())) {
+            return SaResult.error("图片验证码错误或已失效");
+        }
         if (username == null || password == null) {
             return SaResult.error("用户名或密码不能为空");
         }
@@ -167,17 +197,21 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
         userQueryWrapper.eq("username", username);
         User user = userMapper.selectOne(userQueryWrapper);
         if (user == null) {
+            authRateLimitService.recordLoginFailure(ip, username);
+            // 内部日志保留具体原因，对外统一提示，避免用户名枚举
             sysLoginLogService.record("LOGIN", null, username, null, false, "用户不存在");
-            return SaResult.error("用户不存在");
+            return SaResult.error("用户名或密码错误");
         }
         if (!SaSecureUtil.aesEncrypt(user.getSalt(), password).equals(user.getPassword())) {
+            authRateLimitService.recordLoginFailure(ip, username);
             sysLoginLogService.record("LOGIN", user.getId(), username, user.getNickname(), false, "密码错误");
-            return SaResult.error("密码错误");
+            return SaResult.error("用户名或密码错误");
         }
         if (user.getStatus() != null && user.getStatus() != 1) {
             sysLoginLogService.record("LOGIN", user.getId(), username, user.getNickname(), false, "账号已被禁用");
             return SaResult.error("账号已被禁用，请联系管理员");
         }
+        authRateLimitService.clearLoginFailures(ip, username);
         StpUtil.login(user.getId());
         sysLoginLogService.record("LOGIN", user.getId(), username, user.getNickname(), true, null);
 
@@ -286,6 +320,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
         String password = generateRandomPassword();
         User user = new User();
         user.setUsername(username);
+        user.setUserCode(generateUniqueUserCode());
         user.setNickname(StrUtil.isNotBlank(dto.getNickname()) ? dto.getNickname().trim() : null);
         user.setEmail(StrUtil.isNotBlank(dto.getEmail()) ? dto.getEmail().trim() : null);
         user.setPhone(StrUtil.isNotBlank(dto.getPhone()) ? dto.getPhone().trim() : null);
@@ -414,6 +449,9 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
                 .map(user -> {
                     UserVO userVO = new UserVO();
                     BeanUtil.copyProperties(user, userVO);
+                    // 普通用户只返回团队成员的基础信息，联系方式和个人码不对外暴露
+                    userVO.setPhone(null);
+                    userVO.setEmail(null);
                     return userVO;
                 }).toList();
         return SaResult.ok().setData(list);
@@ -508,6 +546,9 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
                 return SaResult.ok().setData(emptyPage.convert(user -> {
                     UserVO vo = new UserVO();
                     BeanUtils.copyProperties(user, vo);
+                    // 仅用于选择成员，不返回联系方式
+                    vo.setPhone(null);
+                    vo.setEmail(null);
                     return vo;
                 }));
             }
@@ -522,6 +563,9 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
                 return SaResult.ok().setData(emptyPage.convert(user -> {
                     UserVO vo = new UserVO();
                     BeanUtils.copyProperties(user, vo);
+                    // 仅用于选择成员，不返回联系方式
+                    vo.setPhone(null);
+                    vo.setEmail(null);
                     return vo;
                 }));
             }
@@ -534,6 +578,9 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
         IPage<UserVO> userVOIPage = userPage.convert(user -> {
             UserVO vo = new UserVO();
             BeanUtils.copyProperties(user, vo);
+            // 仅用于选择成员，不返回联系方式
+            vo.setPhone(null);
+            vo.setEmail(null);
             return vo;
         });
         return SaResult.ok().setData(userVOIPage);
@@ -630,6 +677,44 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
             result.computeIfAbsent(member.getUserId(), k -> new ArrayList<>()).add(vo);
         }
         return result;
+    }
+
+    @Override
+    public SaResult getMyUserCode() {
+        if (!StpUtil.isLogin()) {
+            return SaResult.error("未登录");
+        }
+        Long userId = StpUtil.getLoginIdAsLong();
+        User user = userMapper.selectById(userId);
+        if (user == null) {
+            return SaResult.error("用户不存在");
+        }
+        String code = user.getUserCode();
+        if (StrUtil.isBlank(code)) {
+            // 兼容历史数据：首次查看时补发个人码
+            code = generateUniqueUserCode();
+            User update = new User();
+            update.setId(userId);
+            update.setUserCode(code);
+            update.setUpdateTime(new Date());
+            userMapper.updateById(update);
+        }
+        return SaResult.ok().setData(code);
+    }
+
+    /**
+     * 生成全局唯一的个人码（8 位，去掉易混淆字符）
+     */
+    private String generateUniqueUserCode() {
+        for (int i = 0; i < 10; i++) {
+            String code = PersonalCodeUtil.generate();
+            QueryWrapper<User> wrapper = new QueryWrapper<>();
+            wrapper.eq("user_code", code);
+            if (userMapper.selectCount(wrapper) == 0) {
+                return code;
+            }
+        }
+        throw new IllegalStateException("个人码生成失败，请重试");
     }
 
     /**

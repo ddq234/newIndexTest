@@ -119,7 +119,22 @@ public enum MessageEventType {
     /**
      * 用例评审完成
      */
-    REVIEW_COMPLETED("REVIEW_COMPLETED");
+    REVIEW_COMPLETED("REVIEW_COMPLETED"),
+
+    /**
+     * 个人团队升级申请通过
+     */
+    TEAM_UPGRADE_APPROVED("TEAM_UPGRADE_APPROVED"),
+
+    /**
+     * 个人团队升级申请被驳回
+     */
+    TEAM_UPGRADE_REJECTED("TEAM_UPGRADE_REJECTED"),
+
+    /**
+     * 收到团队邀请
+     */
+    TEAM_INVITED("TEAM_INVITED");
 
     @EnumValue
     private final String value;

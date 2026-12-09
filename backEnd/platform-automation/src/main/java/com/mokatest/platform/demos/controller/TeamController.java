@@ -5,7 +5,6 @@ import cn.dev33.satoken.annotation.SaCheckPermission;
 import cn.dev33.satoken.stp.StpUtil;
 import cn.dev33.satoken.util.SaResult;
 import com.mokatest.platform.demos.domain.ui.Team;
-import com.mokatest.platform.demos.domain.ui.dto.addDTO.AddTeamMemberDTO;
 import com.mokatest.platform.demos.domain.ui.dto.addDTO.TeamMemberOperateDTO;
 import com.mokatest.platform.demos.domain.ui.dto.addDTO.UpdateTeamMemberRoleDTO;
 import com.mokatest.platform.demos.operationlog.annotation.OperationLog;
@@ -45,6 +44,14 @@ public class TeamController {
     }
 
     /**
+     * 当前用户实际加入的团队（个人中心「我的团队」使用，超管不返回全平台团队）
+     */
+    @RequestMapping("myTeams")
+    public SaResult myTeams() {
+        return teamService.myTeams();
+    }
+
+    /**
      * 创建团队
      */
     @RequestMapping("createTeam")
@@ -62,18 +69,6 @@ public class TeamController {
     @RequestMapping("updateTeam")
     public SaResult updateTeam(@RequestBody Team team) {
         return teamService.updateTeam(team);
-    }
-
-    /**
-     * 团队添加成员
-     * 权限：team:member:manage
-     */
-    @SaCheckPermission("team:member:manage")
-    @OperationLog(module = "team", type = OperateType.CREATE, targetType = "teamMember",
-            description = "'将 ' + @logText.userNames(#addTeamMemberDTO.userList) + ' 加入团队「' + @logText.teamName(#addTeamMemberDTO.teamId) + '」'")
-    @RequestMapping("addTeamMember")
-    public SaResult addTeamMember(@RequestBody AddTeamMemberDTO addTeamMemberDTO) {
-        return teamService.addTeamMember(addTeamMemberDTO);
     }
 
     /**

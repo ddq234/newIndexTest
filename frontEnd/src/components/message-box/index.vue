@@ -92,6 +92,11 @@
       { key: 'unread', label: '未读' },
       { key: 'read', label: '已读' },
     ]},
+    { key: 'team', title: '团队协作', subs: [
+      { key: 'all', label: '全部' },
+      { key: 'unread', label: '未读' },
+      { key: 'read', label: '已读' },
+    ]},
   ];
   const activeGroup = ref('all');
   const activeSub = ref('all');

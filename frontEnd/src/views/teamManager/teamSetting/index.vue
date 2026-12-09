@@ -11,6 +11,10 @@
           <template #icon><icon-edit /></template>
           编辑团队
         </a-button>
+        <a-button v-if="canUpgrade" type="outline" @click="openUpgrade">
+          <template #icon><icon-arrow-rise /></template>
+          {{ upgradeRequest?.status === 0 ? '修改升级申请' : '升级团队' }}
+        </a-button>
         <a-button
           v-if="canDissolve"
           status="danger"
@@ -36,6 +40,22 @@
             <a-tag v-if="currentTeam.isPersonal === 1" size="small" color="purple" style="margin-left: 8px">
               个人团队
             </a-tag>
+            <a-tag
+              v-if="currentTeam.isPersonal === 1 && upgradeRequest?.status === 0"
+              size="small"
+              color="orange"
+              style="margin-left: 8px"
+            >
+              升级审批中
+            </a-tag>
+            <a-tag
+              v-else-if="currentTeam.isPersonal === 1 && upgradeRequest?.status === 2"
+              size="small"
+              color="red"
+              style="margin-left: 8px"
+            >
+              升级被驳回
+            </a-tag>
           </a-descriptions-item>
           <a-descriptions-item label="状态">
             <a-tag :color="currentTeam.status === 1 ? 'green' : 'red'">
@@ -53,6 +73,24 @@
           </a-descriptions-item>
         </a-descriptions>
 
+        <a-alert
+          v-if="canUpgrade && upgradeRequest?.status === 0"
+          type="info"
+          style="margin-top: 16px"
+        >
+          升级申请审批中：申请名称「{{ upgradeRequest.teamName }}」，提交于
+          {{ formatDate(upgradeRequest.createdAt) }}；超级管理员审批通过后团队才会升级。
+        </a-alert>
+        <a-alert
+          v-else-if="canUpgrade && upgradeRequest?.status === 2"
+          type="warning"
+          style="margin-top: 16px"
+        >
+          上次升级申请被驳回：{{ upgradeRequest.reviewRemark || '未填写原因' }}（{{
+            formatDate(upgradeRequest.reviewedAt)
+          }}）。可修改后重新提交。
+        </a-alert>
+
         <!-- 嵌入模式：在卡片内展示操作按钮 -->
         <a-space v-if="embeddedInWorkspace" style="margin-top: 20px">
           <a-button
@@ -62,6 +100,10 @@
           >
             <template #icon><icon-edit /></template>
             编辑团队
+          </a-button>
+          <a-button v-if="canUpgrade" type="outline" @click="openUpgrade">
+            <template #icon><icon-arrow-rise /></template>
+            {{ upgradeRequest?.status === 0 ? '修改升级申请' : '升级团队' }}
           </a-button>
           <a-button
             v-if="canDissolve"
@@ -156,6 +198,48 @@
         </a-form-item>
       </a-form>
     </a-modal>
+
+    <!-- 申请升级为正式团队：提交后需超级管理员审批 -->
+    <a-modal
+      v-model:visible="upgradeVisible"
+      :title="upgradeRequest?.status === 0 ? '修改升级申请' : '申请升级为正式团队'"
+      :mask-closable="false"
+      :esc-to-close="true"
+      :unmount-on-close="true"
+      :ok-loading="upgrading"
+      ok-text="提交申请"
+      cancel-text="取消"
+      @before-ok="handleUpgradeBeforeOk"
+    >
+      <a-alert type="warning" style="margin-bottom: 16px">
+        提交后需超级管理员审批，审批通过后团队才会升级为正式团队并支持邀请成员、多个项目和角色权限；
+        审批期间团队仍为个人团队。
+      </a-alert>
+      <a-form ref="upgradeFormRef" :model="upgradeForm" layout="vertical">
+        <a-form-item
+          field="teamName"
+          label="团队名称"
+          :rules="rules.teamName"
+          extra="升级后将以新的团队名称展示，不能与已有团队重名"
+        >
+          <a-input
+            v-model="upgradeForm.teamName"
+            placeholder="请输入正式团队名称"
+            :max-length="10"
+            show-word-limit
+          />
+        </a-form-item>
+        <a-form-item field="description" label="团队描述">
+          <a-textarea
+            v-model="upgradeForm.description"
+            placeholder="请输入团队描述"
+            :max-length="255"
+            show-word-limit
+            :auto-size="{ minRows: 3, maxRows: 5 }"
+          />
+        </a-form-item>
+      </a-form>
+    </a-modal>
   </div>
 </template>
 
@@ -175,6 +259,8 @@ import type { TeamMemberVO } from '@/types/vo/TeamMemberVO';
 import {
   getTeamList,
   updateTeam,
+  applyTeamUpgrade,
+  getMyUpgradeRequest,
   deleteTeam,
   getTeamMembers,
 } from '@/api/MyApi/team';
@@ -194,6 +280,16 @@ const currentTeam = ref<Team | null>(null);
 const dissolveVisible = ref(false);
 const dissolveConfirmText = ref('');
 const dissolving = ref(false);
+
+// 升级为正式团队（提交申请 → 超管审批）
+const upgradeVisible = ref(false);
+const upgrading = ref(false);
+const upgradeFormRef = ref<FormInstance>();
+const upgradeRequest = ref<any | null>(null);
+const upgradeForm = ref<{ teamId?: number; teamName: string; description: string }>({
+  teamName: '',
+  description: '',
+});
 
 const formVisible = ref(false);
 const formRef = ref<FormInstance>();
@@ -220,6 +316,12 @@ const canDissolve = computed(() => {
   return permission.hasPermission('team:member:manage');
 });
 
+// 仅个人团队的管理员可升级为正式团队（manageable 由后端按 team.owner_id 计算）
+const canUpgrade = computed(() => {
+  if (!currentTeam.value) return false;
+  return currentTeam.value.isPersonal === 1 && currentTeam.value.manageable === true;
+});
+
 const formatDate = (date?: Date | string) => {
   if (!date) return '-';
   return dayjs(date).format('YYYY-MM-DD HH:mm');
@@ -239,19 +341,38 @@ const loadMembers = async (teamId: number) => {
   }
 };
 
+// 个人团队的升级申请状态（待审批/已驳回），用于按钮文案与提示
+const loadUpgradeRequest = async () => {
+  const team = currentTeam.value;
+  if (!team?.id || team.isPersonal !== 1) {
+    upgradeRequest.value = null;
+    return;
+  }
+  try {
+    const res: any = await getMyUpgradeRequest(team.id);
+    upgradeRequest.value = res.code === 200 ? res.data || null : null;
+  } catch (e) {
+    console.error(e);
+    upgradeRequest.value = null;
+  }
+};
+
 const loadCurrentTeam = async () => {
   if (!teamStore.teamId) {
     currentTeam.value = null;
+    upgradeRequest.value = null;
     return;
   }
   const res: any = await track(getTeamList());
   if (!res) {
     currentTeam.value = null;
+    upgradeRequest.value = null;
     return;
   }
   teamList.value = res.data || [];
   currentTeam.value =
     teamList.value.find((t) => String(t.id) === String(teamStore.teamId)) || null;
+  await loadUpgradeRequest();
 };
 
 const openEdit = async () => {
@@ -309,6 +430,79 @@ const handleBeforeOk = async (done: (closed: boolean) => void) => {
     console.error(e);
     Message.error('更新失败');
     done(false);
+  }
+};
+
+/**
+ * 根据个人团队名称推导一个可用的正式团队名称：
+ * 去掉「个人_」前缀并补上「团队」后缀，长度不足 5 时回退为默认名称。
+ */
+const buildUpgradeTeamName = () => {
+  const stripped = (currentTeam.value?.teamName || '').replace(/^个人_/, '').trim();
+  let name = stripped || '我的测试团队';
+  if (!name.endsWith('团队')) {
+    name += '团队';
+  }
+  if (name.length < 5) {
+    name = '我的测试团队';
+  }
+  return name.slice(0, 10);
+};
+
+const openUpgrade = () => {
+  if (!currentTeam.value || currentTeam.value.isPersonal !== 1) {
+    Message.warning('仅个人团队支持升级');
+    return;
+  }
+  // 待审批时允许修改申请内容，预填上次提交的名称/描述
+  const pending = upgradeRequest.value?.status === 0 ? upgradeRequest.value : null;
+  upgradeForm.value = {
+    teamId: currentTeam.value.id,
+    teamName: pending?.teamName || buildUpgradeTeamName(),
+    description: pending
+      ? pending.description || ''
+      : currentTeam.value.description === '个人工作空间'
+        ? ''
+        : currentTeam.value.description || '',
+  };
+  upgradeVisible.value = true;
+};
+
+const handleUpgradeBeforeOk = async (done: (closed: boolean) => void) => {
+  const err = await upgradeFormRef.value?.validate();
+  if (err) {
+    done(false);
+    return;
+  }
+  const team = currentTeam.value;
+  if (!team?.id) {
+    done(false);
+    return;
+  }
+  upgrading.value = true;
+  try {
+    const teamName = upgradeForm.value.teamName.trim();
+    const res: any = await applyTeamUpgrade({
+      teamId: team.id,
+      teamName,
+      description: upgradeForm.value.description,
+    });
+    if (res.code !== 200) {
+      Message.error(res.msg || '提交申请失败');
+      done(false);
+      return;
+    }
+
+    Message.success(res.msg || '升级申请已提交，等待超级管理员审批');
+    // 团队尚未升级，只刷新申请状态（审批中/已驳回）
+    await loadCurrentTeam();
+    done(true);
+  } catch (e) {
+    console.error(e);
+    Message.error('提交申请失败');
+    done(false);
+  } finally {
+    upgrading.value = false;
   }
 };
 

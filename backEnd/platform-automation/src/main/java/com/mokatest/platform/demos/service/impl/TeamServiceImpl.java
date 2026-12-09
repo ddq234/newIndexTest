@@ -3,16 +3,19 @@ package com.mokatest.platform.demos.service.impl;
 import cn.dev33.satoken.stp.StpUtil;
 import cn.dev33.satoken.util.SaResult;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.mokatest.platform.demos.domain.ui.Project;
 import com.mokatest.platform.demos.domain.ui.Role;
 import com.mokatest.platform.demos.domain.ui.Team;
 import com.mokatest.platform.demos.domain.ui.TeamMember;
+import com.mokatest.platform.demos.domain.ui.TeamUpgradeRequest;
 import com.mokatest.platform.demos.domain.ui.User;
 import com.mokatest.platform.demos.domain.ui.UserRole;
 import com.mokatest.platform.demos.domain.ui.dto.addDTO.AddTeamMemberDTO;
 import com.mokatest.platform.demos.domain.ui.dto.addDTO.TeamMemberOperateDTO;
 import com.mokatest.platform.demos.domain.ui.dto.addDTO.UpdateTeamMemberRoleDTO;
+import com.mokatest.platform.demos.domain.ui.dto.addDTO.UpgradeTeamDTO;
 import com.mokatest.platform.demos.domain.ui.vo.TeamMemberVO;
 import com.mokatest.platform.demos.exception.BusinessException;
 import com.mokatest.platform.demos.listener.teamLIstener.Enum.TeamChangeType;
@@ -34,8 +37,10 @@ import java.util.Arrays;
 import java.util.Comparator;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * @author: JingLong
@@ -50,6 +55,9 @@ public class TeamServiceImpl extends ServiceImpl<TeamMapper, Team>
     private TeamMapper teamMapper;
     @Resource
     private TeamMemberMapper teamMemberMapper;
+
+    @Resource
+    private TeamUpgradeRequestMapper teamUpgradeRequestMapper;
     @Resource
     private UserMapper userMapper;
     @Resource
@@ -71,7 +79,7 @@ public class TeamServiceImpl extends ServiceImpl<TeamMapper, Team>
     @Override
     public SaResult getTeamList() {
         String userId = StpUtil.getLoginIdAsString();
-        // 超级管理员返回全部团队
+        // 超级管理员返回全部团队（平台总览/团队工作区使用）
         if (isSuperAdmin(userId)) {
             List<Team> teams = teamMapper.selectList(null);
             // 个人团队是用户工作空间，不在超管团队列表/总览中展示
@@ -83,7 +91,19 @@ public class TeamServiceImpl extends ServiceImpl<TeamMapper, Team>
             fillMemberCount(teams);
             return SaResult.ok().setData(teams);
         }
+        return getMemberTeamList(userId);
+    }
 
+    @Override
+    public SaResult myTeams() {
+        // 「我的团队」不区分超管：只返回自己实际加入的团队
+        return getMemberTeamList(StpUtil.getLoginIdAsString());
+    }
+
+    /**
+     * 按 team_member 关系查询当前用户实际加入的团队（个人中心「我的团队」使用）
+     */
+    private SaResult getMemberTeamList(String userId) {
         QueryWrapper<TeamMember> teamMemberMapperQueryWrapper = new QueryWrapper<>();
         teamMemberMapperQueryWrapper.eq("user_id", userId);
         List<TeamMember> teamMembers =
@@ -192,6 +212,8 @@ public class TeamServiceImpl extends ServiceImpl<TeamMapper, Team>
         }
 
         team.setCreateUserId(StpUtil.getLoginIdAsString());
+        // 超管创建的团队一律为正式团队；个人团队只能由注册监听器创建，避免请求体伪造
+        team.setIsPersonal(0);
         // 默认创建正常状态的团队
         if (team.getStatus() == null) {
             team.setStatus(1);
@@ -250,9 +272,15 @@ public class TeamServiceImpl extends ServiceImpl<TeamMapper, Team>
 
     @Override
     public SaResult updateTeam(Team team) {
-        if (team == null) {
+        if (team == null || team.getId() == null) {
             return SaResult.error("缺少团队信息");
         }
+        Team existing = teamMapper.selectById(team.getId());
+        if (existing == null) {
+            return SaResult.error("团队不存在");
+        }
+        // 是否个人团队只能通过「升级团队」接口单向变更，编辑接口不允许改写
+        team.setIsPersonal(existing.getIsPersonal());
         // 校验团队名称的长度、必填、唯一性、名称合法
         //团队名称只能包含汉字、字母、数字和下划线
         if (!team.getTeamName().matches("^[\\u4e00-\\u9fa5a-zA-Z0-9_]+$")) {
@@ -294,6 +322,80 @@ public class TeamServiceImpl extends ServiceImpl<TeamMapper, Team>
         }
 
         return teamMapper.updateById(team) > 0 ? SaResult.ok("更新成功") : SaResult.error("更新失败");
+    }
+
+    @Override
+    @Transactional
+    public SaResult upgradeToFormalTeam(UpgradeTeamDTO dto) {
+        if (dto == null || dto.getTeamId() == null) {
+            return SaResult.error("缺少团队id");
+        }
+        Team team = teamMapper.selectById(dto.getTeamId());
+        if (team == null) {
+            return SaResult.error("团队不存在");
+        }
+        // 只有个人团队需要升级；正式团队重复调用直接拒绝，避免误改名称/描述
+        if (!Integer.valueOf(1).equals(team.getIsPersonal())) {
+            return SaResult.error("当前团队已是正式团队");
+        }
+        String loginId = StpUtil.getLoginIdAsString();
+        // 个人团队是单人工作空间：仅团队管理员本人（或超管兜底）可升级
+        boolean isOwner = team.getOwnerId() != null
+                && loginId.equals(String.valueOf(team.getOwnerId()));
+        if (!isOwner && !isSuperAdmin(loginId)) {
+            return SaResult.error("仅团队管理员可升级团队");
+        }
+        if (!Integer.valueOf(1).equals(team.getStatus())) {
+            return SaResult.error("团队已被禁用，无法升级");
+        }
+
+        // 正式团队名称沿用创建/编辑团队的校验规则
+        String teamName = dto.getTeamName() == null ? "" : dto.getTeamName().trim();
+        if (teamName.isEmpty()) {
+            return SaResult.error("请填写团队名称");
+        }
+        if (teamName.length() < 5 || teamName.length() > 10) {
+            return SaResult.error("团队名称长度必须在5-10个字符之间");
+        }
+        if (!teamName.matches("^[\\u4e00-\\u9fa5a-zA-Z0-9_]+$")) {
+            return SaResult.error("团队名称只能包含汉字、字母、数字和下划线");
+        }
+        QueryWrapper<Team> nameWrapper = new QueryWrapper<>();
+        nameWrapper.eq("team_name", teamName).ne("id", team.getId());
+        if (teamMapper.selectOne(nameWrapper) != null) {
+            return SaResult.error("团队名称已存在");
+        }
+
+        // 升级：翻转 is_personal 标记，并同步正式团队名称/描述
+        String description = dto.getDescription() == null ? "" : dto.getDescription().trim();
+        if (description.length() > 255) {
+            return SaResult.error("团队描述不能超过255个字符");
+        }
+        Team update = new Team();
+        update.setId(team.getId());
+        update.setTeamName(teamName);
+        update.setDescription(description);
+        update.setIsPersonal(0);
+        update.setUpdateUserId(loginId);
+        update.setUpdatedAt(new Date());
+        if (teamMapper.updateById(update) <= 0) {
+            return SaResult.error("升级失败");
+        }
+
+        // 正式团队的管理员身份统一由 team.owner_id 承载，成员角色归一为普通成员（与 createTeam 保持一致）
+        Long memberRoleId = getSystemRoleIdByCodes("member", "team_member");
+        if (memberRoleId != null) {
+            QueryWrapper<TeamMember> memberWrapper = new QueryWrapper<>();
+            memberWrapper.eq("team_id", team.getId()).eq("user_id", loginId);
+            TeamMember ownerMember = teamMemberMapper.selectOne(memberWrapper);
+            if (ownerMember != null) {
+                ownerMember.setRoleId(memberRoleId);
+                ownerMember.setRole("member");
+                teamMemberMapper.updateById(ownerMember);
+            }
+        }
+
+        return SaResult.ok("升级成功");
     }
 
     @Override
@@ -629,9 +731,119 @@ public class TeamServiceImpl extends ServiceImpl<TeamMapper, Team>
         if (team.getIsPersonal() != null && team.getIsPersonal() == 1) {
             return SaResult.error("个人团队不支持解散");
         }
+        // 禁止解散「唯一团队」：解散后若有成员将无任何可用团队，则拒绝
+        String strandedUser = findStrandedMember(team);
+        if (strandedUser != null) {
+            return SaResult.error("团队成员「" + strandedUser
+                    + "」仅有当前一个团队，解散后该用户将无团队可用，无法解散");
+        }
         team.setDeletedAt(new Date());
         teamMapper.deleteById(team);
+        // 团队已解散，待审批的升级申请一并驳回，避免超管审批一个不存在的团队
+        UpdateWrapper<TeamUpgradeRequest> upgradeQw = new UpdateWrapper<>();
+        upgradeQw.eq("team_id", teamId)
+                .eq("status", 0)
+                .set("status", 2)
+                .set("review_remark", "团队已解散")
+                .set("reviewed_at", new Date());
+        teamUpgradeRequestMapper.update(null, upgradeQw);
         return SaResult.ok("团队已解散");
+    }
+
+    /**
+     * 检查解散后是否会有成员失去所有团队。
+     * 只统计正常状态、非超管的成员：超管不受团队限制，禁用账号不再使用平台。
+     *
+     * @return 将失去所有团队的成员显示名（多人时逗号分隔）；无风险返回 null
+     */
+    private String findStrandedMember(Team team) {
+        QueryWrapper<TeamMember> memberQw = new QueryWrapper<>();
+        memberQw.eq("team_id", team.getId()).eq("status", 1);
+        List<TeamMember> members = teamMemberMapper.selectList(memberQw);
+
+        Set<Long> userIds = new LinkedHashSet<>();
+        for (TeamMember member : members) {
+            if (member.getUserId() != null) {
+                userIds.add(member.getUserId());
+            }
+        }
+        // owner 可能没有 team_member 记录（历史数据），单独兜底
+        if (team.getOwnerId() != null) {
+            userIds.add(team.getOwnerId());
+        }
+        if (userIds.isEmpty()) {
+            return null;
+        }
+
+        List<User> users = userMapper.selectBatchIds(userIds);
+        Map<Long, User> userMap = new HashMap<>();
+        for (User user : users) {
+            if (user != null) {
+                userMap.put(user.getId(), user);
+            }
+        }
+        Set<Long> activeUserIds = new LinkedHashSet<>();
+        for (Long userId : userIds) {
+            User user = userMap.get(userId);
+            if (user == null) {
+                continue;
+            }
+            if ("super_admin".equals(user.getRole())) {
+                continue;
+            }
+            if (user.getStatus() != null && user.getStatus() != 1) {
+                continue;
+            }
+            activeUserIds.add(userId);
+        }
+        if (activeUserIds.isEmpty()) {
+            return null;
+        }
+
+        // 这些成员在该团队之外加入的团队
+        QueryWrapper<TeamMember> otherQw = new QueryWrapper<>();
+        otherQw.in("user_id", activeUserIds).ne("team_id", team.getId()).eq("status", 1);
+        List<TeamMember> otherMembers = teamMemberMapper.selectList(otherQw);
+        Set<Integer> otherTeamIds = new LinkedHashSet<>();
+        for (TeamMember member : otherMembers) {
+            if (member.getTeamId() != null) {
+                otherTeamIds.add(member.getTeamId().intValue());
+            }
+        }
+        // 只统计仍存在且状态正常的团队；已逻辑删除/已禁用的团队视为不可用
+        Set<Integer> activeOtherTeamIds = new LinkedHashSet<>();
+        if (!otherTeamIds.isEmpty()) {
+            QueryWrapper<Team> otherTeamQw = new QueryWrapper<>();
+            otherTeamQw.in("id", otherTeamIds).eq("status", 1);
+            for (Team otherTeam : teamMapper.selectList(otherTeamQw)) {
+                activeOtherTeamIds.add(otherTeam.getId());
+            }
+        }
+
+        Set<Long> strandedUserIds = new LinkedHashSet<>();
+        for (Long userId : activeUserIds) {
+            boolean hasOtherTeam = otherMembers.stream().anyMatch(member ->
+                    userId.equals(member.getUserId())
+                            && member.getTeamId() != null
+                            && activeOtherTeamIds.contains(member.getTeamId().intValue()));
+            if (!hasOtherTeam) {
+                strandedUserIds.add(userId);
+            }
+        }
+        if (strandedUserIds.isEmpty()) {
+            return null;
+        }
+
+        List<String> names = strandedUserIds.stream().limit(3).map(userId -> {
+            User user = userMap.get(userId);
+            if (user == null) {
+                return String.valueOf(userId);
+            }
+            return user.getNickname() != null && !user.getNickname().isEmpty()
+                    ? user.getNickname() : user.getUsername();
+        }).collect(java.util.stream.Collectors.toList());
+        String suffix = strandedUserIds.size() > 3 ? " 等" + strandedUserIds.size() + "人" : "";
+        return String.join("、", names) + suffix;
     }
 
     @Override

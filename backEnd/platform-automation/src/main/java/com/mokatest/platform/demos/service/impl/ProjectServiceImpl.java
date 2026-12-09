@@ -61,15 +61,29 @@ public class ProjectServiceImpl extends ServiceImpl<ProjectMapper, Project> impl
         QueryWrapper<Project> queryWrapper = new QueryWrapper<>();
         // 根据创建时间降序
         queryWrapper.orderByDesc("created_at");
-        // 获取登录用户id
         String loginId = StpUtil.getLoginIdAsString();
 
-        // 超管：返回全部项目
+        // 超管：返回全部项目（平台总览等管理页面使用）
         if (permissionChecker.isSuperAdmin(loginId)) {
             return projectMapper.selectList(queryWrapper);
         }
+        return listMyProjects(loginId);
+    }
 
-        // 普通用户/团队管理员：收集自己创建的、负责的、通过 user_role 授权参与的项目ID
+    @Override
+    public List<Project> myProject() {
+        // 「我的项目」不区分超管：超管也只返回自己创建/负责/被授权/管理的团队项目
+        return listMyProjects(StpUtil.getLoginIdAsString());
+    }
+
+    /**
+     * 查询当前用户相关的项目：自己创建、负责、通过 user_role 授权参与，
+     * 以及自己作为 team.owner_id 的团队下的全部项目。
+     */
+    private List<Project> listMyProjects(String loginId) {
+        QueryWrapper<Project> queryWrapper = new QueryWrapper<>();
+        queryWrapper.orderByDesc("created_at");
+
         Long loginUserId = Long.valueOf(loginId);
         QueryWrapper<UserRole> urWrapper = new QueryWrapper<>();
         urWrapper.eq("user_id", loginId).eq("status", 1)

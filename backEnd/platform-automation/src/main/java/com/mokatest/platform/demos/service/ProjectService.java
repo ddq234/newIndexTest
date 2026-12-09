@@ -15,6 +15,9 @@ public interface ProjectService extends IService<Project> {
 
     List<Project> allProject();
 
+    /** 当前用户相关的项目（超管也只看自己参与的） */
+    List<Project> myProject();
+
     Boolean addProject(Project project);
 
     Boolean updateProject(Project project);

@@ -35,7 +35,7 @@
 <script lang="ts" setup>
 import {onMounted, ref} from "vue";
 import {useRouter} from "vue-router";
-import {allProject} from "@/api/MyApi/project";
+import {myProject} from "@/api/MyApi/project";
 import useLoadState from "@/hooks/useLoadState";
 import LoadError from "@/components/load-error/index.vue";
 import {useProjectStore} from "@/store";
@@ -58,7 +58,7 @@ const goProject = (project: any) => {
 };
 
 const loadProjects = async () => {
-  const res: any = await track(allProject());
+  const res: any = await track(myProject());
   projectList.value = res?.data || [];
 };
 

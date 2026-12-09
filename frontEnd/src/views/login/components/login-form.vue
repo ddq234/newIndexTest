@@ -40,6 +40,35 @@
           </template>
         </a-input-password>
       </a-form-item>
+      <a-form-item
+          field="captchaCode"
+          :rules="[{ required: true, message: $t('login.form.captcha.errMsg') }]"
+          hide-label
+      >
+        <div class="captcha-row">
+          <a-input
+              v-model="userInfo.captchaCode"
+              :placeholder="$t('login.form.captcha.placeholder')"
+              :max-length="4"
+              allow-clear
+          >
+            <template #prefix>
+              <icon-safe/>
+            </template>
+          </a-input>
+          <a-tooltip :content="$t('login.form.captcha.refresh')">
+            <span class="captcha-img-wrap" @click="refreshCaptcha">
+              <img
+                  v-if="captchaImage"
+                  :src="captchaImage"
+                  class="captcha-img"
+                  :alt="$t('login.form.captcha.placeholder')"
+              />
+              <span v-else class="captcha-placeholder">点击刷新</span>
+            </span>
+          </a-tooltip>
+        </div>
+      </a-form-item>
       <a-space :size="16" direction="vertical">
         <div class="login-form-password-actions">
           <a-checkbox
@@ -74,6 +103,7 @@ import {useUserStore} from '@/store';
 import useLoading from '@/hooks/loading';
 import {getAuthPublicConfig} from '@/api/MyApi/user';
 import type {LoginData} from '@/api/MyApi/user';
+import useImageCaptcha from '@/hooks/useImageCaptcha';
 import RegisterModal from './register-modal.vue';
 
 const router = useRouter();
@@ -89,7 +119,10 @@ const loginConfig = useStorage('login-config', {
 const userInfo = reactive({
   username: loginConfig.value.username,
   password: loginConfig.value.password,
+  captchaCode: '',
 });
+
+const { captchaId, captchaImage, refreshCaptcha } = useImageCaptcha();
 
 const handleSubmit = async ({
                               errors,
@@ -100,7 +133,18 @@ const handleSubmit = async ({
 }) => {
   if (loading.value) return;
   if (!errors) {
-    await doLogin(values as LoginData);
+    try {
+      await doLogin({
+        username: values.username,
+        password: values.password,
+        captchaId: captchaId.value,
+        captchaCode: userInfo.captchaCode,
+      });
+    } catch (e) {
+      // 任何登录失败（账号密码错误/验证码错误/限流）都刷新图片验证码
+      userInfo.captchaCode = '';
+      await refreshCaptcha();
+    }
   }
 };
 
@@ -142,6 +186,7 @@ const registerEnabled = ref(false);
 const registerVisible = ref(false);
 
 onMounted(async () => {
+  refreshCaptcha();
   try {
     const res: any = await getAuthPublicConfig();
     registerEnabled.value = !!res?.data?.registerEnabled;
@@ -152,14 +197,13 @@ onMounted(async () => {
 });
 
 const handleRegisterSuccess = async ({username, password}: { username: string; password: string }) => {
+  // 登录已要求图片验证码，注册成功后不再自动登录，回填账号并让用户完成验证码
   registerVisible.value = false;
-  try {
-    await doLogin({username, password});
-  } catch (e) {
-    // 自动登录失败时回填用户名，让用户可以直接手动登录
-    userInfo.username = username;
-    userInfo.password = '';
-  }
+  userInfo.username = username;
+  userInfo.password = password;
+  userInfo.captchaCode = '';
+  await refreshCaptcha();
+  Message.success('注册成功，请输入图片验证码后登录');
 };
 </script>
 
@@ -212,6 +256,42 @@ const handleRegisterSuccess = async ({username, password}: { username: string; p
     display: flex;
     align-items: center;
     justify-content: space-between;
+  }
+
+  .captcha-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+
+    :deep(.arco-input-wrapper) {
+      flex: 1;
+    }
+  }
+
+  .captcha-img-wrap {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 120px;
+    height: 40px;
+    cursor: pointer;
+    border: 1px solid var(--color-border-2);
+    border-radius: 4px;
+    overflow: hidden;
+    background: var(--color-fill-2);
+  }
+
+  .captcha-img {
+    width: 120px;
+    height: 40px;
+    display: block;
+  }
+
+  .captcha-placeholder {
+    font-size: 12px;
+    color: var(--color-text-3);
   }
 
   // 控件节奏统一：输入框与按钮同高 44px、同圆角

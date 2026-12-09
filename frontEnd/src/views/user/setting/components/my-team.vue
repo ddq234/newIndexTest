@@ -38,7 +38,7 @@
 
 import {onMounted, ref} from "vue";
 import {useRouter} from "vue-router";
-import {getTeamList} from "@/api/MyApi/team";
+import {getMyTeams} from "@/api/MyApi/team";
 import {useUserStore} from "@/store";
 import useTeamStore from "@/store/modules/team";
 import useDataStore from "@/store/modules/nav";
@@ -53,7 +53,7 @@ const teamStore = useTeamStore();
 const dataStore = useDataStore();
 
 const loadTeams = async () => {
-  const res: any = await track(getTeamList());
+  const res: any = await track(getMyTeams());
   teamList.value = res?.data || [];
 };
 

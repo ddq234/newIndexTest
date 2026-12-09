@@ -247,22 +247,37 @@ public class ProjectMemberService {
     }
 
     /**
-     * 分配项目角色
+     * 分配项目角色（当前登录人操作）
      */
     @Transactional
     public SaResult assignProjectRole(Integer projectId, Long userId, Long roleId, Date expireTime) {
         if (projectId == null || userId == null || roleId == null) {
             return SaResult.error("缺少参数");
         }
-        Project project = projectMapper.selectById(projectId);
-        if (project == null) {
-            return SaResult.error("项目不存在");
-        }
         // 非超管不能给自己分配项目角色（防止项目管理员/团队管理员自我提权）
         String loginId = StpUtil.getLoginIdAsString();
         if (!projectPermissionChecker.isSuperAdmin(loginId)
                 && loginId.equals(String.valueOf(userId))) {
             return SaResult.error("不能给自己分配项目角色");
+        }
+        return assignProjectRoleInternal(projectId, userId, roleId, expireTime, Long.valueOf(loginId));
+    }
+
+    /**
+     * 分配项目角色（内部调用，跳过「不能给自己分配」的限制）。
+     * 供团队邀请接受时使用：邀请人已在邀请时完成授权，接受时由被邀请人触发落库。
+     *
+     * @param grantedBy 实际授权人（邀请人）用户ID
+     */
+    @Transactional
+    public SaResult assignProjectRoleInternal(Integer projectId, Long userId, Long roleId,
+                                              Date expireTime, Long grantedBy) {
+        if (projectId == null || userId == null || roleId == null) {
+            return SaResult.error("缺少参数");
+        }
+        Project project = projectMapper.selectById(projectId);
+        if (project == null) {
+            return SaResult.error("项目不存在");
         }
         // 用户必须是团队成员
         QueryWrapper<TeamMember> tmWrapper = new QueryWrapper<>();
@@ -303,7 +318,7 @@ public class ProjectMemberService {
         userRole.setUserId(userId);
         userRole.setRoleId(roleId);
         userRole.setScopeId(Long.valueOf(projectId));
-        userRole.setGrantedBy(Long.valueOf(StpUtil.getLoginIdAsString()));
+        userRole.setGrantedBy(grantedBy);
         userRole.setExpireTime(expireTime);
         userRole.setStatus(1);
         userRoleMapper.insert(userRole);

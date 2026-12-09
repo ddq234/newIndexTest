@@ -16,11 +16,14 @@ import com.mokatest.platform.demos.domain.ui.dto.user.UserInfoDTO;
  */
 public interface UserService extends IService<User> {
 
-    SaResult register(UserInfoDTO userInfoDTO);
+    SaResult register(UserInfoDTO userInfoDTO, String ip);
 
-    SaResult login(UserInfoDTO userInfoDTO);
+    SaResult login(UserInfoDTO userInfoDTO, String ip);
 
     SaResult getLoginInfo();
+
+    /** 获取当前登录用户的个人码（用于团队邀请） */
+    SaResult getMyUserCode();
 
     SaResult updateUserInfo(UpdateUserInfoDTO userInfoDTO);
 

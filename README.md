@@ -90,7 +90,7 @@ docker compose up -d --build
 首次构建需要拉取基础镜像和依赖，耗时较长，请耐心等待。启动完成后：
 
 - 访问地址：`http://<服务器IP>`（端口由 `.env` 的 `HOST_HTTP_PORT` 控制，默认 80）
-- 默认账号：`admin` / `abc123`（**生产部署请立即修改**）
+- 默认账号：`admin` / `Moka_Init_9xK2pQ7vT4`（**仅首次部署初始口令，登录后请立即修改**）
 
 服务包含：MySQL、后端、前端 Nginx、MinIO 对象存储，全部容器化，无需本机安装任何依赖。
 

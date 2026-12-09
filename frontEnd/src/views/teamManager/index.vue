@@ -139,6 +139,12 @@
               用户管理
             </router-link>
           </a-menu-item>
+          <a-menu-item key="upgradeReview">
+            <router-link to="/team/upgradeReview">
+              <icon-check-circle/>
+              升级审批
+            </router-link>
+          </a-menu-item>
           <a-menu-item key="roleManager">
             <router-link to="/team/roleManager">
               <icon-lock/>
@@ -175,6 +181,15 @@
               我的团队
             </router-link>
           </a-menu-item>
+          <a-menu-item key="invitations">
+            <router-link to="/team/invitations">
+              <icon-email/>
+              团队邀请
+              <a-tag v-if="invitationCount > 0" color="red" size="small" style="margin-left: 6px">
+                {{ invitationCount > 99 ? '99+' : invitationCount }}
+              </a-tag>
+            </router-link>
+          </a-menu-item>
           <a-menu-item key="divider" disabled aria-hidden="true" style="cursor: default; opacity: 0.3; font-size: 12px; padding: 0 24px; border-top: 1px solid var(--color-border-2); margin: 8px 0;" />
           <a-sub-menu key="personal">
             <template #title>
@@ -198,7 +213,7 @@
 
 <script setup lang="ts">
 
-import {computed, ref, watch} from 'vue';
+import {computed, onMounted, onUnmounted, ref, watch} from 'vue';
 import {Message, Modal} from '@arco-design/web-vue';
 import {useDark, useFullscreen, useToggle} from '@vueuse/core';
 import {useAppStore, useUserStore} from '@/store';
@@ -206,6 +221,7 @@ import {usePermissionStore} from '@/store/modules/permission';
 import {LOCALE_OPTIONS} from '@/locale';
 import useLocale from '@/hooks/locale';
 import useUser from '@/hooks/user';
+import { getMyInvitationCount } from '@/api/MyApi/team';
 import {useRoute} from "vue-router";
 
 const appStore = useAppStore();
@@ -223,6 +239,44 @@ const theme = computed(() => {
   return appStore.theme;
 });
 const isSuperAdmin = computed(() => userStore.role === 'super_admin');
+
+// 团队邀请角标（仅普通用户需要）
+const invitationCount = ref(0);
+let invitationTimer: ReturnType<typeof setInterval> | null = null;
+
+const loadInvitationCount = async () => {
+  if (isSuperAdmin.value) {
+    invitationCount.value = 0;
+    return;
+  }
+  try {
+    const res: any = await getMyInvitationCount();
+    if (res.code === 200) {
+      invitationCount.value = Number(res.data || 0);
+    }
+  } catch (e) {
+    // 角标失败不影响页面
+  }
+};
+
+const handleInvitationsChanged = () => {
+  loadInvitationCount();
+};
+
+onMounted(() => {
+  window.addEventListener('team-invitations-changed', handleInvitationsChanged);
+  loadInvitationCount();
+  invitationTimer = setInterval(loadInvitationCount, 60000);
+});
+
+onUnmounted(() => {
+  if (invitationTimer) {
+    clearInterval(invitationTimer);
+    invitationTimer = null;
+  }
+  window.removeEventListener('team-invitations-changed', handleInvitationsChanged);
+});
+
 const isDark = useDark({
   selector: 'body',
   attribute: 'arco-theme',
@@ -254,8 +308,10 @@ const route = useRoute();
 watch(() => route.path, (newPath) => {
   // 工作台内部 Tab 页也保持高亮工作台
   if (newPath.includes('workspace')) selectedKey.value = 'workspace'
+  else if (newPath.includes('invitations')) selectedKey.value = 'invitations'
   else if (newPath.includes('overview')) selectedKey.value = 'overview'
   else if (newPath.includes('userManager')) selectedKey.value = 'userManager'
+  else if (newPath.includes('upgradeReview')) selectedKey.value = 'upgradeReview'
   else if (newPath.includes('roleManager')) selectedKey.value = 'roleManager'
   else if (newPath.includes('operationLog')) selectedKey.value = 'operationLog'
   else if (newPath.includes('loginLog')) selectedKey.value = 'loginLog'

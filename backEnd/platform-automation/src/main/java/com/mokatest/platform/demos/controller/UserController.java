@@ -11,7 +11,9 @@ import com.mokatest.platform.demos.domain.ui.dto.user.AdminResetPwdDTO;
 import com.mokatest.platform.demos.domain.ui.dto.user.UpdateUserInfoDTO;
 import com.mokatest.platform.demos.domain.ui.dto.user.UserInfoDTO;
 import com.mokatest.platform.demos.service.UserService;
+import com.mokatest.platform.demos.util.IpUtil;
 import jakarta.annotation.Resource;
+import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -44,13 +46,13 @@ public class UserController {
      * @return
      */
     @RequestMapping("register")
-    public SaResult register(@RequestBody UserInfoDTO userInfoDTO) {
-        return userService.register(userInfoDTO);
+    public SaResult register(@RequestBody UserInfoDTO userInfoDTO, HttpServletRequest request) {
+        return userService.register(userInfoDTO, IpUtil.getClientIp(request));
     }
 
     @RequestMapping("login")
-    public SaResult login(@RequestBody UserInfoDTO userInfoDTO) {
-        return userService.login(userInfoDTO);
+    public SaResult login(@RequestBody UserInfoDTO userInfoDTO, HttpServletRequest request) {
+        return userService.login(userInfoDTO, IpUtil.getClientIp(request));
     }
 
     /**
@@ -72,6 +74,14 @@ public class UserController {
     @RequestMapping("getInfo")
     public SaResult getInfo() {
         return userService.getLoginInfo();
+    }
+
+    /**
+     * 获取当前登录用户的个人码（用于团队邀请）
+     */
+    @RequestMapping("myCode")
+    public SaResult myCode() {
+        return userService.getMyUserCode();
     }
 
     /**
@@ -104,16 +114,6 @@ public class UserController {
     @RequestMapping("getUserListByPage")
     public SaResult getUserListByPage(@RequestBody UserQueryDTO userQueryDTO) {
         return userService.getUserListByPage(userQueryDTO);
-    }
-
-    /**
-     * 获取可邀请加入团队的用户列表（排除已在团队中的成员）
-     * 权限：team:member:manage
-     */
-    @SaCheckPermission("team:member:manage")
-    @RequestMapping("getInviteUserList")
-    public SaResult getInviteUserList(@RequestParam Long teamId) {
-        return userService.getInviteUserList(teamId);
     }
 
     /**

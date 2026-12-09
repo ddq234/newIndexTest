@@ -468,36 +468,35 @@
       :footer="false"
       :width="700"
     >
-      <p style="color: #86909c; margin-bottom: 16px"
-        >选择用户加入当前团队（作为团队成员），可同时指定加入的项目和项目角色</p
-      >
-      <a-form-item label="选择用户" required>
-        <a-select
-          v-model="selectedUserIds"
-          multiple
-          allow-search
+      <p style="color: #86909c; margin-bottom: 16px">
+        输入对方的个人码发送邀请，对方接受后才会加入团队。个人码可在「个人设置」页顶部查看。
+      </p>
+      <a-form-item label="个人码" required>
+        <a-input
+          v-model="inviteForm.userCode"
+          placeholder="请输入对方的个人码"
+          :max-length="16"
           allow-clear
-          :loading="userLoading"
-          :max-tag-count="5"
-          placeholder="请选择要邀请的用户（可多选）"
-        >
-          <a-option
-            v-for="u in userOptions"
-            :key="u.id"
-            :value="String(u.id)"
-            :label="`${u.nickname || u.username}（${u.username}）`"
-          />
-          <template #header>
-            <div style="padding: 6px 12px">
-              <a-checkbox
-                :model-value="isAllUsersSelected"
-                :indeterminate="isUserSelectionPartial"
-                @change="toggleSelectAllUsers"
-                >全选（{{ selectedUserIds.length }}/{{ userOptions.length }}）</a-checkbox
-              >
-            </div>
-          </template>
-        </a-select>
+          style="text-transform: uppercase"
+        />
+        <template #extra>
+          <span style="color: #86909c; font-size: 12px">
+            请勿公开分享个人码；搜索不到用户时请让对方确认个人码是否正确。
+          </span>
+        </template>
+      </a-form-item>
+      <a-form-item label="邀请过期时间">
+        <a-date-picker
+          v-model="inviteForm.expireAt"
+          show-time
+          format="YYYY-MM-DD HH:mm:ss"
+          style="width: 240px"
+        />
+        <template #extra>
+          <span style="color: #86909c; font-size: 12px">
+            对方需在此时间前接受；过期后邀请自动失效并显示为已过期。
+          </span>
+        </template>
       </a-form-item>
       <a-divider style="margin: 16px 0" />
       <a-form :model="inviteForm" layout="vertical">
@@ -526,12 +525,9 @@
               :disabled="!inviteForm.projectId"
               allow-clear
             >
-              <a-option
-                :value="PROJECT_ADMIN_OPTION_VALUE"
-                :disabled="selectedUserIds.length > 1"
-              >
+              <a-option :value="PROJECT_ADMIN_OPTION_VALUE">
                 <span style="color: #f53f3f">项目管理员</span>
-                <span style="color: #86909c; font-size: 12px">（将替换现任项目管理员，多选时不可选）</span>
+                <span style="color: #86909c; font-size: 12px">（对方接受后将替换现任项目管理员）</span>
               </a-option>
               <a-option
                 v-for="role in projectRoleList"
@@ -551,7 +547,7 @@
           :loading="inviteLoading"
           @click="handleInvite"
         >
-          确认邀请
+          发送邀请
         </a-button>
       </div>
     </a-modal>
@@ -704,14 +700,13 @@
     updateTeamMemberRole,
     removeTeamMember,
     updateTeamMemberStatus,
-    addTeamMember,
+    inviteTeamMember,
     getTeamList,
   } from '@/api/MyApi/team';
   import { getRoleList } from '@/api/MyApi/rbac';
   import { getProjectListByTeamId, getProjectRoleOptions } from '@/api/MyApi/project';
   import { Project } from '@/types/domain/Project';
   import {
-    getInviteUserList,
     getUserList,
     getUserInfo,
     adminCreateUser,
@@ -1112,43 +1107,18 @@
   // ========== 邀请成员 ==========
   const inviteModalVisible = ref(false);
   const inviteLoading = ref(false);
-  const userLoading = ref(false);
-  const userOptions = ref<UserVO[]>([]);
-  const selectedUserIds = ref<string[]>([]);
-
-  // 用户下拉全选
-  const isAllUsersSelected = computed(
-    () => userOptions.value.length > 0 && selectedUserIds.value.length === userOptions.value.length
-  );
-  const isUserSelectionPartial = computed(
-    () => selectedUserIds.value.length > 0 && !isAllUsersSelected.value
-  );
-  const toggleSelectAllUsers = (checked: unknown) => {
-    selectedUserIds.value = checked === true
-      ? userOptions.value.map((u) => String(u.id))
-      : [];
-  };
 
   // 角色下拉中的特殊选项：项目管理员（值用负数占位，提交时转换为 assignAsProjectAdmin）
   const PROJECT_ADMIN_OPTION_VALUE = -1;
   const projectList = ref<Project[]>([]);
   const projectRoleList = ref<Role[]>([]);
   const inviteForm = reactive({
+    userCode: '',
+    expireAt: undefined as Date | string | undefined,
     assignProjectRole: false,
     projectId: undefined as number | undefined,
     projectRoleId: undefined as number | undefined,
   });
-
-  // 多选用户时不支持指定项目管理员（owner_id 单人），自动清掉该选择
-  watch(
-    () => selectedUserIds.value.length,
-    (len) => {
-      if (len > 1 && inviteForm.projectRoleId === PROJECT_ADMIN_OPTION_VALUE) {
-        inviteForm.projectRoleId = undefined;
-        Message.info('多选用户时不支持指定项目管理员，已切换为默认角色');
-      }
-    }
-  );
 
   const loadInviteProjectList = async () => {
     if (!teamStore.teamId) {
@@ -1180,53 +1150,43 @@
   };
 
   const openInviteModal = async () => {
-    selectedUserIds.value = [];
+    inviteForm.userCode = '';
+    // 默认 7 天有效期，可按需调整
+    inviteForm.expireAt = dayjs().add(7, 'day').toDate();
     inviteForm.assignProjectRole = false;
     inviteForm.projectId = undefined;
     inviteForm.projectRoleId = undefined;
     projectRoleList.value = [];
     inviteModalVisible.value = true;
     if (!teamStore.teamId) return;
-    userLoading.value = true;
     loadInviteProjectList();
-    try {
-      const res: any = await getInviteUserList(teamStore.teamId);
-      if (res.code === 200 && res.data) {
-        userOptions.value = res.data;
-      }
-    } catch (e) {
-      console.error(e);
-    } finally {
-      userLoading.value = false;
-    }
   };
 
   const handleInvite = async () => {
-    if (!teamStore.teamId || selectedUserIds.value.length === 0) {
-      Message.warning('请选择要邀请的用户');
+    if (!teamStore.teamId) {
+      Message.warning('请先选择团队');
       return;
     }
-    if (inviteForm.assignProjectRole) {
-      if (!inviteForm.projectId) {
-        Message.warning('请选择项目');
-        return;
-      }
-      if (
-        inviteForm.projectRoleId === PROJECT_ADMIN_OPTION_VALUE &&
-        selectedUserIds.value.length > 1
-      ) {
-        Message.warning('指定项目管理员时一次只能邀请一个用户');
-        return;
-      }
+    const userCode = inviteForm.userCode.trim().toUpperCase();
+    if (!userCode) {
+      Message.warning('请输入对方的个人码');
+      return;
+    }
+    if (inviteForm.assignProjectRole && !inviteForm.projectId) {
+      Message.warning('请选择项目');
+      return;
     }
     const assignAsProjectAdmin =
       inviteForm.assignProjectRole &&
       inviteForm.projectRoleId === PROJECT_ADMIN_OPTION_VALUE;
     inviteLoading.value = true;
     try {
-      const res: any = await addTeamMember({
+      const res: any = await inviteTeamMember({
         teamId: teamStore.teamId,
-        userList: selectedUserIds.value,
+        userCode,
+        expireAt: inviteForm.expireAt
+          ? dayjs(inviteForm.expireAt).format('YYYY-MM-DD HH:mm:ss')
+          : undefined,
         assignProjectRole: inviteForm.assignProjectRole,
         projectId: inviteForm.projectId,
         projectRoleId:
@@ -1236,7 +1196,8 @@
         assignAsProjectAdmin,
       });
       if (res.code === 200) {
-        Message.success('邀请成功');
+        const name = res.data?.inviteeName ? `，已发送给 ${res.data.inviteeName}` : '';
+        Message.success((res.msg || '邀请已发送，等待对方接受') + name);
         inviteModalVisible.value = false;
         await loadData();
       } else {

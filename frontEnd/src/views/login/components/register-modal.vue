@@ -27,6 +27,32 @@
         </a-input>
       </a-form-item>
 
+      <a-form-item hide-label>
+        <div class="captcha-row">
+          <a-input
+              v-model="form.captchaCode"
+              :placeholder="$t('login.register.captcha.placeholder')"
+              :max-length="4"
+              allow-clear
+          >
+            <template #prefix>
+              <icon-safe/>
+            </template>
+          </a-input>
+          <a-tooltip :content="$t('login.form.captcha.refresh')">
+            <span class="captcha-img-wrap" @click="refreshCaptcha">
+              <img
+                  v-if="captchaImage"
+                  :src="captchaImage"
+                  class="captcha-img"
+                  :alt="$t('login.register.captcha.placeholder')"
+              />
+              <span v-else class="captcha-placeholder">点击刷新</span>
+            </span>
+          </a-tooltip>
+        </div>
+      </a-form-item>
+
       <a-form-item
           field="code"
           :rules="[{ required: true, message: $t('login.register.code.errMsg') }]"
@@ -128,6 +154,7 @@ import {computed, onBeforeUnmount, reactive, ref, watch} from 'vue';
 import {Message} from '@arco-design/web-vue';
 import type {FormInstance} from '@arco-design/web-vue';
 import {register as registerUser, sendSmsCode} from '@/api/MyApi/user';
+import useImageCaptcha from '@/hooks/useImageCaptcha';
 
 const props = defineProps<{ visible: boolean }>();
 const emit = defineEmits<{
@@ -143,11 +170,14 @@ const visible = computed({
 const formRef = ref<FormInstance>();
 const form = reactive({
   phone: '',
+  captchaCode: '',
   code: '',
   username: '',
   password: '',
   confirmPassword: '',
 });
+
+const { captchaId, captchaImage, refreshCaptcha } = useImageCaptcha();
 
 const sending = ref(false);
 const submitting = ref(false);
@@ -156,11 +186,15 @@ let countdownTimer: ReturnType<typeof setInterval> | null = null;
 
 // 关闭弹窗时重置表单和倒计时，避免下次打开残留上一次的验证码
 watch(visible, (value) => {
-  if (!value) {
+  if (value) {
+    form.captchaCode = '';
+    refreshCaptcha();
+  } else {
     formRef.value?.resetFields();
     form.code = '';
     form.password = '';
     form.confirmPassword = '';
+    form.captchaCode = '';
   }
 });
 
@@ -200,11 +234,26 @@ const handleSendCode = async () => {
   if (errors) {
     return;
   }
+  if (!form.captchaCode.trim()) {
+    Message.warning('请输入图片验证码');
+    return;
+  }
   sending.value = true;
   try {
-    const res: any = await sendSmsCode(form.phone);
+    const res: any = await sendSmsCode({
+      phone: form.phone,
+      captchaId: captchaId.value,
+      captchaCode: form.captchaCode,
+    });
     Message.success(res?.msg || '验证码已发送');
     startCountdown();
+    // 图片验证码已被后端消费，立即换一张供下次发送使用
+    form.captchaCode = '';
+    await refreshCaptcha();
+  } catch (e) {
+    // 发码失败（图片验证码错误/频率限制/IP 封禁）都刷新图片验证码
+    form.captchaCode = '';
+    await refreshCaptcha();
   } finally {
     sending.value = false;
   }
@@ -229,6 +278,10 @@ const handleSubmit = async () => {
     Message.success(res?.msg || '注册成功');
     emit('success', {username: form.username, password: form.password});
     visible.value = false;
+  } catch (e) {
+    // 短信验证码错误等失败后刷新图片验证码，方便重新获取短信
+    form.captchaCode = '';
+    await refreshCaptcha();
   } finally {
     submitting.value = false;
   }
@@ -248,6 +301,41 @@ const handleCancel = () => {
   :deep(.arco-input-wrapper) {
     flex: 1;
   }
+}
+
+.captcha-row {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+
+  :deep(.arco-input-wrapper) {
+    flex: 1;
+  }
+}
+
+.captcha-img-wrap {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 120px;
+  height: 40px;
+  cursor: pointer;
+  border: 1px solid var(--color-border-2);
+  border-radius: 4px;
+  overflow: hidden;
+  background: var(--color-fill-2);
+}
+
+.captcha-img {
+  width: 120px;
+  height: 40px;
+  display: block;
+}
+
+.captcha-placeholder {
+  font-size: 12px;
+  color: var(--color-text-3);
 }
 
 .code-btn {

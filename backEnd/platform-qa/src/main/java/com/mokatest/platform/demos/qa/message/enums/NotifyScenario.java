@@ -155,7 +155,25 @@ public enum NotifyScenario {
             roles("CREATOR", "CASE_CREATOR"),
             vars("reviewCode", "reviewTitle", "resultSummary", "operatorName", "projectName"),
             "用例评审完成",
-            "评审单 ${reviewCode}「${reviewTitle}」已完成评审，结果：${resultSummary}");
+            "评审单 ${reviewCode}「${reviewTitle}」已完成评审，结果：${resultSummary}"),
+
+    TEAM_UPGRADE_APPROVED(MessageEventType.TEAM_UPGRADE_APPROVED, "teamUpgrade", "团队升级申请通过",
+            roles("APPLICANT"),
+            vars("teamName", "currentTeamName", "operatorName"),
+            "团队升级申请已通过",
+            "您提交的团队升级申请已通过，团队「${teamName}」已升级为正式团队，现在可以邀请成员和创建多个项目。"),
+
+    TEAM_UPGRADE_REJECTED(MessageEventType.TEAM_UPGRADE_REJECTED, "teamUpgrade", "团队升级申请驳回",
+            roles("APPLICANT"),
+            vars("teamName", "currentTeamName", "operatorName", "reviewRemark"),
+            "团队升级申请被驳回",
+            "您申请将团队「${currentTeamName}」升级为「${teamName}」已被 ${operatorName} 驳回，原因：${reviewRemark}。可修改后重新提交。"),
+
+    TEAM_INVITED(MessageEventType.TEAM_INVITED, "teamInvite", "团队邀请",
+            roles("INVITEE"),
+            vars("teamName", "inviterName"),
+            "团队邀请",
+            "${inviterName} 邀请您加入团队「${teamName}」，请前往「团队邀请」接受或拒绝。");
 
     private final MessageEventType eventType;
     private final String bizType;

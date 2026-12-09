@@ -67,6 +67,11 @@ public class User {
     private String role;
 
     /**
+     * 个人码（唯一，用于团队邀请，不可公开分享）
+     */
+    private String userCode;
+
+    /**
      * 创建时间
      */
     private Date createTime;

@@ -24,6 +24,25 @@ const RESULT: AppRouteRecordRaw = {
             },
         },
         {
+            // 个人团队升级为正式团队的审批（仅超管）
+            path: 'upgradeReview',
+            name: 'TeamUpgradeReview',
+            component: () => import('@/views/teamManager/upgradeReview/index.vue'),
+            meta: {
+                requiresAuth: true,
+                roles: ['super_admin'],
+            },
+        },
+        {
+            // 我收到的团队邀请（所有登录用户）
+            path: 'invitations',
+            name: 'TeamInvitations',
+            component: () => import('@/views/teamManager/invitations/index.vue'),
+            meta: {
+                requiresAuth: true,
+            },
+        },
+        {
             // 团队管理员工作区：项目列表（任何团队成员可查看）
             path: 'workspace',
             name: 'TeamWorkspace',

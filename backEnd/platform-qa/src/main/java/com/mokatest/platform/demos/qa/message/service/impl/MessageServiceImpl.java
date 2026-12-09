@@ -92,6 +92,9 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, Message> impl
             // ponytail: bizType=qa maps to bug+requirement; add more biz types if modules grow
             if ("qa".equals(bizType)) {
                 wrapper.in("biz_type", "bug", "requirement");
+            } else if ("team".equals(bizType)) {
+                // 团队协作：团队升级审批 + 团队邀请
+                wrapper.in("biz_type", "teamUpgrade", "teamInvite");
             } else {
                 wrapper.eq("biz_type", bizType);
             }

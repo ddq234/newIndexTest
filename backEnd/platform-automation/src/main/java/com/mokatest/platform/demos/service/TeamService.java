@@ -6,6 +6,7 @@ import com.mokatest.platform.demos.domain.ui.Team;
 import com.mokatest.platform.demos.domain.ui.dto.addDTO.AddTeamMemberDTO;
 import com.mokatest.platform.demos.domain.ui.dto.addDTO.TeamMemberOperateDTO;
 import com.mokatest.platform.demos.domain.ui.dto.addDTO.UpdateTeamMemberRoleDTO;
+import com.mokatest.platform.demos.domain.ui.dto.addDTO.UpgradeTeamDTO;
 
 /**
 * @author: JingLong
@@ -16,9 +17,17 @@ public interface TeamService extends IService<Team> {
 
     SaResult getTeamList();
 
+    /** 当前用户实际加入的团队（超管也只看自己加入的） */
+    SaResult myTeams();
+
     SaResult createTeam(Team team);
 
     SaResult updateTeam(Team team);
+
+    /**
+     * 将个人团队升级为正式团队
+     */
+    SaResult upgradeToFormalTeam(UpgradeTeamDTO dto);
 
     SaResult addTeamMember(AddTeamMemberDTO addTeamMemberDTO);
 

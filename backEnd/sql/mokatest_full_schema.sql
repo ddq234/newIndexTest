@@ -665,6 +665,22 @@ create index idx_login_user
 create index idx_login_time
     on sys_login_log (operate_time);
 
+create table auth_rate_limit
+(
+    id            bigint auto_increment comment '主键'
+        primary key,
+    scope         varchar(30)                              not null comment '场景：LOGIN_PAIR/LOGIN_IP/REGISTER_PAIR/REGISTER_IP',
+    ip            varchar(64)                              not null comment '客户端IP',
+    subject       varchar(100) default ''                  not null comment '精确层对象：登录=用户名，注册=手机号；IP兜底层为空',
+    fail_count    int          default 0                   not null comment '窗口内失败次数',
+    window_start  datetime                                 null comment '失败计数窗口开始时间',
+    blocked_until datetime                                 null comment '封禁截止时间',
+    updated_at    datetime     default CURRENT_TIMESTAMP   null on update CURRENT_TIMESTAMP comment '更新时间',
+    constraint uk_auth_scope_ip_subject
+        unique (scope, ip, subject)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci
+    comment '登录/注册失败次数限流';
+
 create table team
 (
     id             int auto_increment comment '团队id'
@@ -708,6 +724,46 @@ create index idx_team_role
 
 create index idx_user_id
     on team_member (user_id);
+
+create table team_upgrade_request
+(
+    id            bigint auto_increment comment '主键'
+        primary key,
+    team_id       int                                  not null comment '个人团队ID',
+    applicant_id  bigint                               not null comment '申请人用户ID',
+    team_name     varchar(255)                         not null comment '申请升级后的团队名称',
+    description   varchar(255)                         null comment '申请升级后的团队描述',
+    status        tinyint    default 0                 not null comment '状态：0-待审批，1-已通过，2-已驳回',
+    reviewer_id   bigint                               null comment '审批人用户ID',
+    review_remark varchar(255)                         null comment '审批意见/驳回原因',
+    reviewed_at   datetime                             null comment '审批时间',
+    created_at    datetime   default CURRENT_TIMESTAMP null comment '申请时间',
+    updated_at    datetime   default CURRENT_TIMESTAMP null on update CURRENT_TIMESTAMP comment '更新时间',
+    key idx_upgrade_team_status (team_id, status),
+    key idx_upgrade_status_created (status, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci
+    comment '个人团队升级为正式团队的审批申请';
+
+create table team_invitation
+(
+    id                      bigint auto_increment comment '主键'
+        primary key,
+    team_id                 int                                  not null comment '团队ID',
+    inviter_id              bigint                               not null comment '邀请人用户ID',
+    invitee_id              bigint                               not null comment '被邀请人用户ID',
+    project_id              int                                  null comment '接受邀请后同时加入的项目ID',
+    project_role_id         bigint                               null comment '接受邀请后分配的项目角色ID',
+    assign_as_project_admin tinyint    default 0                 not null comment '是否在对方接受后指定为项目管理员：0-否，1-是',
+    expire_time             datetime                             null comment '项目角色到期时间，NULL 表示永久',
+    expire_at               datetime                             null comment '邀请过期时间，超过后不可接受/拒绝',
+    status                  tinyint    default 0                 not null comment '状态：0-待接受，1-已接受，2-已拒绝，3-已撤回，4-已过期',
+    responded_at            datetime                             null comment '接受/拒绝时间',
+    created_at              datetime   default CURRENT_TIMESTAMP null comment '邀请时间',
+    updated_at              datetime   default CURRENT_TIMESTAMP null on update CURRENT_TIMESTAMP comment '更新时间',
+    key idx_invitation_invitee_status (invitee_id, status),
+    key idx_invitation_team_status (team_id, status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci
+    comment '团队邀请（个人码邀请 + 对方接受/拒绝）';
 
 create table test_case
 (
@@ -963,6 +1019,7 @@ create table user
     email       varchar(100)                          null comment '邮箱',
     status      tinyint     default 1                 not null comment '状态：0-禁用，1-正常',
     role        varchar(50) default 'user'            not null comment '全局角色：super_admin-超级管理员，user-普通用户',
+    user_code   varchar(16)                           null comment '个人码（唯一，用于团队邀请）',
     create_time datetime    default CURRENT_TIMESTAMP not null comment '创建时间',
     update_time datetime    default CURRENT_TIMESTAMP not null on update CURRENT_TIMESTAMP comment '更新时间',
     constraint uniq_username
@@ -1005,9 +1062,9 @@ create index idx_user_id
 
 
 
--- 默认超级管理员：账号 admin / 密码 abc123（password 为 SaSecureUtil.aesEncrypt(salt, 明文) 结果）
+-- 默认超级管理员：账号 admin / 初始密码 Moka_Init_9xK2pQ7vT4（password 为 SaSecureUtil.aesEncrypt(salt, 明文) 结果，首次登录后请立即修改）
 INSERT INTO user (username, password, salt, nickname, role, status)
-VALUES ('admin', 'gpk3WFpm7xKPC4HTwS6HeA==', 'fasttest-admin-salt-0001', '超级管理员', 'super_admin', 1)
+VALUES ('admin', 'A//kmAvog4AGsX/DhHHCT6/XSxZjzFRdTXtRZXEKj8E=', 'fasttest-admin-salt-0001', '超级管理员', 'super_admin', 1)
 ON DUPLICATE KEY UPDATE role = 'super_admin';
 
 

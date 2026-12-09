@@ -73,6 +73,32 @@ export function useMessageNavigator() {
    */
   async function navigate(message: MessageRecord, options?: { closePopover?: boolean }) {
     const {bizType, bizId, teamId, projectId} = message;
+
+    // 团队邀请：直接打开「团队邀请」页处理接受/拒绝
+    if (bizType === 'teamInvite') {
+      if (options?.closePopover !== false) {
+        window.dispatchEvent(new CustomEvent('close-message-popover'));
+      }
+      await router.push({ name: 'TeamInvitations' });
+      return;
+    }
+
+    // 团队升级审批结果：直接切到对应团队并打开团队设置，不需要走 BUG/用例的资源校验
+    if (bizType === 'teamUpgrade') {
+      if (!teamId) {
+        Message.warning('消息缺少团队信息，无法跳转');
+        return;
+      }
+      if (String(teamStore.getTeamId) !== String(teamId)) {
+        await teamStore.setTeam(String(teamId), '');
+      }
+      if (options?.closePopover !== false) {
+        window.dispatchEvent(new CustomEvent('close-message-popover'));
+      }
+      await router.push({ name: 'TeamSetting' });
+      return;
+    }
+
     const requiredPermission = BIZ_PERMISSION_MAP[bizType];
 
     // 1. 权限预检

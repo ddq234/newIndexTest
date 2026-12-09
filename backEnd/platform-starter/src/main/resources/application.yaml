@@ -76,6 +76,21 @@ storage:
 #   MinIO 配置示例
 
 mokatest:
+  # 登录/注册限流：精确层 = IP+用户名（注册为 IP+手机号），兜底层 = 纯 IP
+  # 默认值即可直接使用；需要调整时改这里，或在容器环境变量里覆盖对应 AUTH_* 变量
+  auth:
+    login-pair-max-failures: ${AUTH_LOGIN_PAIR_MAX_FAILURES:10}
+    login-pair-window-minutes: ${AUTH_LOGIN_PAIR_WINDOW_MINUTES:180}
+    login-pair-block-minutes: ${AUTH_LOGIN_PAIR_BLOCK_MINUTES:180}
+    login-ip-max-failures: ${AUTH_LOGIN_IP_MAX_FAILURES:50}
+    login-ip-window-minutes: ${AUTH_LOGIN_IP_WINDOW_MINUTES:15}
+    login-ip-block-minutes: ${AUTH_LOGIN_IP_BLOCK_MINUTES:30}
+    register-pair-max-failures: ${AUTH_REGISTER_PAIR_MAX_FAILURES:10}
+    register-pair-window-minutes: ${AUTH_REGISTER_PAIR_WINDOW_MINUTES:180}
+    register-pair-block-minutes: ${AUTH_REGISTER_PAIR_BLOCK_MINUTES:180}
+    register-ip-max-failures: ${AUTH_REGISTER_IP_MAX_FAILURES:30}
+    register-ip-window-minutes: ${AUTH_REGISTER_IP_WINDOW_MINUTES:60}
+    register-ip-block-minutes: ${AUTH_REGISTER_IP_BLOCK_MINUTES:30}
   ai:
     retry:
       max: 2

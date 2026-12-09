@@ -70,6 +70,11 @@
             <template #cell="{ record }">
               <a-tag v-if="record.bizType === 'bug'" color="red">BUG</a-tag>
               <a-tag v-else-if="record.bizType === 'requirement'" color="arcoblue">需求</a-tag>
+              <a-tag
+                v-else-if="record.bizType === 'teamUpgrade' || record.bizType === 'teamInvite'"
+                color="purple"
+                >团队</a-tag
+              >
               <span v-else style="color: #86909c;">-</span>
             </template>
           </a-table-column>
@@ -127,6 +132,7 @@ const sidebarGroups = [
   { key: 'bug', title: 'BUG池' },
   { key: 'requirement', title: '需求池' },
   { key: 'testCase', title: '测试用例' },
+  { key: 'team', title: '团队协作' },
 ];
 const activeGroup = ref('all');
 const activeTab = ref('all');
