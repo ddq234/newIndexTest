@@ -13,25 +13,36 @@
           />
         </template>
         <template #name="{ record, rowIndex }">
-          <a-select
-              v-if="isHeaderLikeContext"
-              v-model="record.name"
-              :placeholder="$t('api.param.namePlaceholder')"
-              allow-create
-              allow-search
-              :disabled="disabled"
-              :options="commonHeaderOptions"
-              @change="onDataChange"
-          />
-          <a-input
-              v-else
-              v-model="record.name"
-              :placeholder="$t('api.param.namePlaceholder')"
-              :max-length="50"
-              show-word-limit
-              :disabled="disabled"
-              @input="(val: string) => onNameInput(record, val)"
-          />
+          <div :class="{ 'cookie-name-cell': isCookieContext }">
+            <a-select
+                v-if="isHeaderLikeContext"
+                v-model="record.name"
+                :placeholder="$t('api.param.namePlaceholder')"
+                allow-create
+                allow-search
+                :disabled="disabled"
+                :options="commonHeaderOptions"
+                @change="onDataChange"
+            />
+            <a-input
+                v-else
+                v-model="record.name"
+                :placeholder="$t('api.param.namePlaceholder')"
+                :max-length="50"
+                show-word-limit
+                :disabled="disabled"
+                @input="(val: string) => onNameInput(record, val)"
+            />
+            <a-tooltip
+                v-if="isOverrideEnvCookie(record)"
+                :content="$t('api.param.cookieOverrideHint')"
+                position="top"
+            >
+              <a-tag class="cookie-override-tag" size="small" color="orange">
+                {{ $t('api.param.cookieOverrideTag') }}
+              </a-tag>
+            </a-tooltip>
+          </div>
         </template>
         <template #type="{ record }">
           <a-select
@@ -283,6 +294,9 @@ const isHeaderLikeContext = computed(() =>
     props.context === 'header' || props.context === 'mockHeader'
 )
 
+/** cookie 上下文：参数名单元格需要给「覆盖环境」标签留出横向空间 */
+const isCookieContext = computed(() => props.context === 'cookie')
+
 const columns = computed(() => {
   if (props.context === 'header' || props.context === 'cookie' || props.context === 'mockHeader') {
     return [
@@ -309,7 +323,26 @@ const props = defineProps<{
   disabled?: boolean;
   allowFileType?: boolean;
   context?: ParameterContext;
+  /**
+   * 当前环境中已启用的 Cookie 名称列表。
+   * 仅 context='cookie' 时生效：接口 Cookie 与其中某一项同名时会覆盖环境值，表格中给出提示。
+   * 名称区分大小写，与后端合并逻辑保持一致。
+   */
+  overriddenNames?: string[];
 }>()
+
+/**
+ * 接口 Cookie 是否与当前环境中的同名 Cookie 冲突（发送时会覆盖环境值）。
+ * 仅在 cookie 上下文提示；禁用的行不参与发送，故不提示。
+ * Cookie 名称区分大小写，direct includes 比较即可。
+ */
+const isOverrideEnvCookie = (record: RequestParameter): boolean => {
+  if (props.context !== 'cookie' || !record || record.disabled) {
+    return false
+  }
+  const name = record.name
+  return !!name && (props.overriddenNames || []).includes(name)
+}
 
 const typeOptions = computed(() => {
   let options = props.allowFileType ? parameterTypeOptionsWithFile : parameterTypeOptions
@@ -747,6 +780,21 @@ defineExpose({getData, setData, addRow, validateAll})
   display: flex;
   flex-direction: column;
   overflow: hidden;
+}
+
+.cookie-name-cell {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+
+  :deep(.arco-input-wrapper) {
+    flex: 1;
+    min-width: 0;
+  }
+}
+
+.cookie-override-tag {
+  flex-shrink: 0;
 }
 
 .parameter-table-scroll {

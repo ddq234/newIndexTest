@@ -559,6 +559,7 @@
     testDbConnectionApi,
   } from '@/api/MyApi/environment';
   import usePermission from '@/hooks/permission';
+  import { emitEnvListChanged } from '@/utils/env-listener';
 
   const { t } = useI18n();
 
@@ -1027,6 +1028,8 @@
       Message.success(t('components.common.saveSuccess'));
       // 重新获取环境列表
       await loadEnvList();
+      // 通知其它页面刷新环境下拉（环境可能被重命名/增删服务等）
+      emitEnvListChanged();
     }
     // 更新本地列表
     const index = envList.value.findIndex((e) => e.id === selectedEnvId.value);
@@ -1277,6 +1280,7 @@
         } else {
           selectGlobalItem('params');
         }
+        emitEnvListChanged();
       }
     } else if (key === 'delete') {
       if (!hasEnvDeletePermission.value) return;
@@ -1287,6 +1291,7 @@
           if (!env.id) return;
           await deleteEnvById(env.id);
           await loadEnvList();
+          emitEnvListChanged();
           if (selectedEnvId.value === env.id) {
             if (envList.value.length > 0) {
               selectEnv(envList.value[0].id);
@@ -1325,6 +1330,7 @@
       // 重新获取环境列表
       await loadEnvList();
       selectEnv(res.data);
+      emitEnvListChanged();
     } else {
       Message.error(t('components.common.createFailed'));
       return;

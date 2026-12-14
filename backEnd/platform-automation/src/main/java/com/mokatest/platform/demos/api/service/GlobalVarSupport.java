@@ -130,14 +130,15 @@ public class GlobalVarSupport {
         if (envInfo.getEnvHeaders() != null) {
             mergedHeaders.addAll(envInfo.getEnvHeaders());
         }
-        envInfo.setEnvHeaders(dedupeKeepingHighestPriority(mergedHeaders));
+        envInfo.setEnvHeaders(dedupeKeepingHighestPriority(mergedHeaders, true));
 
-        // 3. COOKIE → envCookies，同上
+        // 3. COOKIE → envCookies：与 Header 同样的「全局被环境覆盖」语义。
+        //    但 Cookie 名称本身区分大小写，故此处按大小写敏感去重（Header 名不区分）。
         List<RequestParameter> mergedCookies = collectAsParameters(globalVars, GlobalRequestVarType.COOKIE);
         if (envInfo.getEnvCookies() != null) {
             mergedCookies.addAll(envInfo.getEnvCookies());
         }
-        envInfo.setEnvCookies(dedupeKeepingHighestPriority(mergedCookies));
+        envInfo.setEnvCookies(dedupeKeepingHighestPriority(mergedCookies, false));
 
         // 4. ASSERT → apiResultAssert 最前（接口断言后执行，优先级更高）
         mergeGlobalAssertions(apiRequest, globalVars);
@@ -165,11 +166,17 @@ public class GlobalVarSupport {
      * 按名称去重，保留优先级最高的一条。
      *
      * 入参列表约定为「优先级低 → 高」，因此从后往前首次出现的名称即为最高优先级值。
-     * Header 名称大小写不敏感，故用 CASE_INSENSITIVE_ORDER 比较；输出保持原有相对顺序。
-     * 禁用项原样保留但不抢占名称，避免「被禁用的环境 Header」把同名的启用全局 Header 挤掉。
+     * 输出保持原有相对顺序；禁用项原样保留但不抢占名称，避免「被禁用的环境项」把同名的启用全局项挤掉。
+     *
+     * @param parameters      待去重的参数列表（低优先级在前）
+     * @param caseInsensitive 名称是否按大小写不敏感比较：Header 名不区分大小写传 true，
+     *                        Cookie 名区分大小写传 false
      */
-    private List<RequestParameter> dedupeKeepingHighestPriority(List<RequestParameter> parameters) {
-        Set<String> keptNames = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+    private List<RequestParameter> dedupeKeepingHighestPriority(List<RequestParameter> parameters,
+                                                                boolean caseInsensitive) {
+        Set<String> keptNames = caseInsensitive
+                ? new TreeSet<>(String.CASE_INSENSITIVE_ORDER)
+                : new TreeSet<>();
         List<RequestParameter> kept = new ArrayList<>();
         for (int i = parameters.size() - 1; i >= 0; i--) {
             RequestParameter parameter = parameters.get(i);

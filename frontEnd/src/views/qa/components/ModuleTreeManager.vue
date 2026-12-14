@@ -42,6 +42,7 @@
           <a-skeleton-line :rows="10" :widths="['100%']" />
         </a-skeleton>
         <a-tree
+          action-on-node-click="expand"
           v-show="!loading"
           ref="moduleTreeRef"
           :data="displayTreeData"

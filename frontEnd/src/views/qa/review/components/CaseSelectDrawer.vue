@@ -28,6 +28,7 @@
         />
         <a-scrollbar style="flex: 1; overflow: auto;">
           <a-tree
+            action-on-node-click="expand"
             :data="filteredModuleTree"
             :field-names="{ key: 'id', title: 'moduleName' }"
             :default-expand-all="true"

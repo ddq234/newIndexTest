@@ -33,6 +33,7 @@
           <div class="derive-scope-tree">
             <a-scrollbar style="height: 220px; overflow: auto;">
               <a-tree
+                action-on-node-click="expand"
                   v-if="elementFolderTree.length > 0"
                   :data="elementFolderTree"
                   checkable

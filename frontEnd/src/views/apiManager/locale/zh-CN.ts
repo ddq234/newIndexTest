@@ -512,6 +512,8 @@ export default {
     'api.param.colStatus': '状态',
     'api.param.colType': '类型',
     'api.param.colValue': '参数值',
+    'api.param.cookieOverrideHint': '与当前环境中的同名 Cookie 重名：发送请求时将使用本接口的值，环境中的值会被覆盖（Cookie 名区分大小写）',
+    'api.param.cookieOverrideTag': '覆盖环境',
     'api.param.descPlaceholder': '说明',
     'api.param.integerPlaceholder': '整数',
     'api.param.itemPlaceholder': '元素值',

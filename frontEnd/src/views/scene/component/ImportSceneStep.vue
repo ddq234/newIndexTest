@@ -19,6 +19,7 @@
     </a-alert>
     <a-scrollbar style="height: calc(100vh - 260px); overflow: auto">
       <a-tree
+        action-on-node-click="expand"
         :data="displayTreeData"
         style="margin-top: 10px"
         v-model:checked-keys="checkedImportStepKeys"

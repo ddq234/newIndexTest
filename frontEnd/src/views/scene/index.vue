@@ -67,6 +67,7 @@
                 style="height: 100%; overflow-x: hidden; overflow-y: auto;"
             >
               <a-tree :data="treeData"
+                    action-on-node-click="expand"
                     style="margin-top: 4px"
                     :selected-keys="[selectedScene]"
                     block-node
@@ -792,6 +793,7 @@
         <div class="export-scene-tree-wrapper">
           <a-scrollbar style="height: 100%; overflow: auto;">
             <a-tree
+              action-on-node-click="expand"
                 v-if="filteredExportSceneTreeData.length > 0"
                 :data="filteredExportSceneTreeData"
                 checkable
@@ -1114,6 +1116,7 @@ import {useResizableSidebar} from "@/hooks/useResizableSidebar";
 import { saveRecord, RecordStepDraft } from "@/api/MyApi/record";
 import {debugApiScene} from "@/api/MyApi/apiScene";
 import {getEnvList} from "@/api/MyApi/environment";
+import {listenerEnvListChange, removeEnvListListener} from "@/utils/env-listener";
 import {getUserInfo} from "@/api/MyApi/user";
 import {getToken} from "@/utils/auth";
 import {Environment} from "@/types/domain/api/Environment";
@@ -3810,15 +3813,21 @@ const loadEnvironmentList = async () => {
   }
 };
 
-// 环境配置弹窗：关闭后刷新下拉选项；当前选中的环境若在弹窗里被删除，清空选择避免挂着失效 environmentId
+// 环境配置弹窗（含顶部导航栏的全局入口）新建/修改/删除环境后刷新下拉选项；
+// 当前选中的环境若已被删除，清空选择避免挂着失效 environmentId
 const envConfigVisible = ref(false);
-watch(envConfigVisible, async (visible) => {
-  if (visible) return;
+const handleEnvListChanged = async () => {
   await loadEnvironmentList();
   if (selectedEnvironmentId.value
       && !envList.value.some((e: any) => e.id === selectedEnvironmentId.value)) {
     onEnvironmentChange(undefined as any);
   }
+};
+onMounted(() => {
+  listenerEnvListChange(handleEnvListChanged);
+});
+onBeforeUnmount(() => {
+  removeEnvListListener(handleEnvListChanged);
 });
 
 // 统计步骤树中引用了环境数据库连接的 SQL 步骤数（用于切换/清空环境时提示）

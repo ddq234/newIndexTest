@@ -41,6 +41,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -947,50 +948,67 @@ public abstract class AbstractRequestExecutor implements RequestExecutor {
     /**
      * 添加 Cookie 到 OkHttp 请求构建器
      *
-     * 合并逻辑：先添加环境级 Cookie，再添加接口自身的 Cookie。
-     * 接口自身的 Cookie 优先级更高（后出现在 Cookie 头中，可覆盖环境级的同名 Cookie）。
+     * 合并逻辑：按 Cookie 名称合并，优先级 接口 > 环境 > 全局。
+     * 先收集环境级 Cookie，再用接口自身 Cookie 覆盖同名项，最终每个名称只发出一个值。
+     * 与 Header 的覆盖语义保持一致，避免同名 Cookie 以 "a=1; a=2" 形式重复发送
+     * 导致不同服务端（Spring 取首个、PHP 取末个）解析结果不确定。
      *
      * 将所有启用的 Cookie 拼接为标准 Cookie 请求头格式（name=value; name2=value2），
      * 通过 Request.Builder#addHeader("Cookie", cookieHeader) 添加
      *
      * 处理逻辑：
      *   - 环境级 Cookie（envInfo.envCookies）：自动附加到当前环境的所有请求
-     *   - 接口级 Cookie（cookies）：接口单独配置的 Cookie
+     *   - 接口级 Cookie（cookies）：接口单独配置的 Cookie，同名时覆盖环境级
      *   - 跳过 disabled=true 的 Cookie
      *   - 跳过 name 或 value 为 null 的 Cookie
-     *   - 多个 Cookie 用 "; " 分隔
+     *   - 多个 Cookie 用 "; " 分隔；名称区分大小写（Cookie 名本身区分大小写）
      *
      * @param builder OkHttp 请求构建器
      * @param request API 请求配置对象
      */
     protected void addCookies(Request.Builder builder, ApiRequest request) {
-        StringBuilder cookieHeader = new StringBuilder();
-        boolean first = true;
-
-        // 1. 先添加环境级 Cookie（优先级低）
+        // 按名称合并：环境级先入，接口级后入覆盖同名项（Cookie 名区分大小写，故用 LinkedHashMap 而非大小写不敏感集合）
+        Map<String, String> mergedCookies = new LinkedHashMap<>();
         if (request.getEnvInfo() != null && request.getEnvInfo().getEnvCookies() != null) {
-            for (var cookie : request.getEnvInfo().getEnvCookies()) {
-                if (!cookie.isDisabled() && cookie.getName() != null && cookie.getValue() != null) {
-                    if (!first) cookieHeader.append("; ");
-                    cookieHeader.append(cookie.getName()).append("=").append(cookie.getValue());
-                    first = false;
-                }
-            }
+            collectCookies(mergedCookies, request.getEnvInfo().getEnvCookies());
+        }
+        collectCookies(mergedCookies, request.getCookies());
+
+        if (mergedCookies.isEmpty()) {
+            return;
         }
 
-        // 2. 再添加接口自身的 Cookie（优先级高，后添加）
-        if (request.getCookies() != null) {
-            for (var cookie : request.getCookies()) {
-                if (!cookie.isDisabled() && cookie.getName() != null && cookie.getValue() != null) {
-                    if (!first) cookieHeader.append("; ");
-                    cookieHeader.append(cookie.getName()).append("=").append(cookie.getValue());
-                    first = false;
-                }
+        StringBuilder cookieHeader = new StringBuilder();
+        for (Map.Entry<String, String> entry : mergedCookies.entrySet()) {
+            if (cookieHeader.length() > 0) {
+                cookieHeader.append("; ");
             }
+            cookieHeader.append(entry.getKey()).append("=").append(entry.getValue());
         }
+        builder.addHeader("Cookie", cookieHeader.toString());
+    }
 
-        if (cookieHeader.length() > 0) {
-            builder.addHeader("Cookie", cookieHeader.toString());
+    /**
+     * 把一组启用的 Cookie 收集进按名称索引的映射。
+     *
+     * 同名时后写入者覆盖先写入者，用于实现「接口覆盖环境」的优先级；
+     * 跳过禁用项以及缺少名称/值的项。Cookie 名称区分大小写，直接作为 Map 的 key。
+     *
+     * @param target  目标映射（保持首次插入顺序）
+     * @param cookies 待收集的 Cookie 列表，可为 null
+     */
+    private void collectCookies(Map<String, String> target, List<RequestParameter> cookies) {
+        if (cookies == null) {
+            return;
+        }
+        for (RequestParameter cookie : cookies) {
+            if (cookie == null || cookie.isDisabled()) {
+                continue;
+            }
+            if (cookie.getName() == null || cookie.getValue() == null) {
+                continue;
+            }
+            target.put(cookie.getName(), cookie.getValue());
         }
     }
 

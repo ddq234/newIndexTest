@@ -220,7 +220,7 @@
       </a-tab-pane>
       <a-tab-pane key="cookie" v-if="!isSqlMode">
         <template #title>Cookie<span v-if="cookieCount > 0" class="tab-count">{{ cookieCount }}</span></template>
-        <ParameterTable ref="cookieTableRef" context="cookie" :disabled="disabled" @change="onDataChange" @count="(n: number) => (cookieCount = n)"/>
+        <ParameterTable ref="cookieTableRef" context="cookie" :disabled="disabled" :overridden-names="envCookieNames" @change="onDataChange" @count="(n: number) => (cookieCount = n)"/>
       </a-tab-pane>
       <a-tab-pane key="query" v-if="!isSqlMode">
         <template #title>Query<span v-if="queryCount > 0" class="tab-count">{{ queryCount }}</span></template>
@@ -572,7 +572,7 @@
 </template>
 
 <script setup lang="ts">
-import {computed, nextTick, onMounted, reactive, ref, watch} from 'vue';
+import {computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch} from 'vue';
 import {IconSettings} from '@arco-design/web-vue/es/icon';
 import ParameterTable from './ParameterTable.vue';
 import ExtractionTable from './ExtractionTable.vue';
@@ -602,6 +602,7 @@ import useTeamStore from '@/store/modules/team';
 import usePermission from '@/hooks/permission';
 import {Environment} from '@/types/domain/api/Environment';
 import {getEnvList, testDbConnectionApi} from '@/api/MyApi/environment';
+import {listenerEnvListChange, removeEnvListListener} from '@/utils/env-listener';
 import {Message} from '@arco-design/web-vue';
 import {RequestExecuteInfo} from '@/types/domain/api/requestModel/RequestExecuteInfo';
 import {RequestParameter} from '@/types/domain/api/requestModel/RequestParameter';
@@ -711,6 +712,20 @@ const hasEnvConfigPermission = computed(() => hasEnvViewPermission.value || hasG
 const envList = ref<Environment[]>([]);
 
 const currentEnv = ref<Environment>({});
+
+/**
+ * 当前环境中已启用的 Cookie 名称（区分大小写）。
+ * 接口 Cookie 与其中某项同名时会覆盖环境值，Cookie 表格据此显示「覆盖环境」提示。
+ */
+const envCookieNames = computed<string[]>(() => {
+  const cookies = currentEnv.value?.cookies;
+  if (!Array.isArray(cookies)) {
+    return [];
+  }
+  return cookies
+      .filter((cookie: any) => cookie && !cookie.disabled && cookie.name)
+      .map((cookie: any) => String(cookie.name));
+});
 
 // ========== SQL 模式 ==========
 const isSqlMode = computed(() => localFormData.value.apiType === ApiType.SQL);
@@ -940,14 +955,10 @@ const onSqlConfigChange = () => {
 };
 
 onMounted(async () => {
-  if (hasEnvViewPermission.value) {
-    try {
-      const {data} = await getEnvList(teamStore.teamId);
-      envList.value = data || [];
-    } catch (e) {
-      envList.value = [];
-    }
-  }
+  await loadEnvList();
+  // 环境配置抽屉可能在任意入口被打开（页面内设置按钮、顶部导航栏全局入口），
+  // 统一通过全局通知刷新本页环境下拉，而不是依赖自身抽屉关闭
+  listenerEnvListChange(handleEnvListChanged);
 
   if (props.modelValue) {
     initData(props.modelValue);
@@ -1045,14 +1056,18 @@ const initData = (data: ApiRequest) => {
     }
 
     // 非场景模式下，根据接口自身配置的环境设置 currentEnv
+    // 注意：这里必须深拷贝，不能直接把 envList 里的对象赋给 currentEnv。
+    // 环境下拉的 v-model 绑的是 currentEnv.id，切换环境时会先写入 currentEnv.id 再触发 change；
+    // 如果 currentEnv 和环境列表是同一个对象引用，这一步会把 envList 里对应环境的 id 也改掉，
+    // 造成 envList 出现重复 id、下拉框两项对应同一个值，表现为选中后显示回旧环境、无法单独选中某一项。
     if (props.mode !== 'scene' && data.envInfo?.envId && envList.value.length > 0) {
       const targetEnv = envList.value.find(
           (e) => e.id === data.envInfo.envId
       );
       if (targetEnv) {
-        currentEnv.value = targetEnv;
+        currentEnv.value = JSON.parse(JSON.stringify(targetEnv));
       } else if (envList.value.length > 0) {
-        currentEnv.value = envList.value[0];
+        currentEnv.value = JSON.parse(JSON.stringify(envList.value[0]));
       }
     }
 
@@ -1512,6 +1527,29 @@ const onEnvChange = (envId: any) => {
   }
 };
 
+// 环境列表：初始化、以及收到环境变更通知后统一从这里刷新，
+// 避免在任何环境配置入口（含顶部导航栏全局入口）新建/删除环境后，下拉框仍是旧数据
+const loadEnvList = async () => {
+  if (!hasEnvViewPermission.value) {
+    envList.value = [];
+    return;
+  }
+  try {
+    const {data} = await getEnvList(teamStore.teamId);
+    envList.value = data || [];
+  } catch (e) {
+    envList.value = [];
+  }
+  // 当前选中的环境已被删除：清空选择，避免下拉框挂着已不存在的环境
+  if (currentEnv.value?.id && !envList.value.some((env: any) => env.id === currentEnv.value.id)) {
+    clearCurrentEnv();
+  }
+};
+
+const handleEnvListChanged = () => {
+  loadEnvList();
+};
+
 const envConfigVisible = ref(false);
 const openEnvConfig = () => {
   if (!hasEnvConfigPermission.value) {
@@ -1520,6 +1558,10 @@ const openEnvConfig = () => {
   }
   envConfigVisible.value = true;
 };
+
+onBeforeUnmount(() => {
+  removeEnvListListener(handleEnvListChanged);
+});
 
 // 保存为用例弹窗
 const caseNameModalVisible = ref(false);

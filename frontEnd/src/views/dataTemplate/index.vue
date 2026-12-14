@@ -50,6 +50,7 @@
                 style="height: 100%; overflow-x: hidden; overflow-y: auto;"
             >
               <a-tree
+                action-on-node-click="expand"
                   ref="treeRef"
                   :data="treeDataForArco"
                   :fieldNames="{ key: 'id', title: 'name' }"

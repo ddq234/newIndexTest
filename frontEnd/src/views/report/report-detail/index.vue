@@ -165,6 +165,7 @@
             <a-tab-pane key="1" title="全部">
               <a-scrollbar type="track" :outer-style="{ height: '100%' }" style="height: 100%;overflow: auto">
                 <a-tree
+                  action-on-node-click="expand"
                     style="width: 100%"
                     v-if="currentSelectSceneReport['all'] && currentSelectSceneReport['all'].length > 0"
                     :data="currentSelectSceneReport['all']"
@@ -239,6 +240,7 @@
             <a-tab-pane key="2" title="成功">
               <a-scrollbar type="track" :outer-style="{ height: '100%' }" style="height: 100%;overflow: auto">
                 <a-tree
+                  action-on-node-click="expand"
                     v-if="currentSelectSceneReport['success'] && currentSelectSceneReport['success'].length > 0"
                     :data="currentSelectSceneReport['success']"
                     :fieldNames="{
@@ -300,6 +302,7 @@
             <a-tab-pane key="3" title="失败">
               <a-scrollbar type="track" :outer-style="{ height: '100%' }" style="height: 100%;overflow: auto">
                 <a-tree
+                  action-on-node-click="expand"
                     v-if="currentSelectSceneReport['failure'] && currentSelectSceneReport['failure'].length > 0"
                     :data="currentSelectSceneReport['failure']"
                     :fieldNames="{
@@ -377,6 +380,7 @@
               <a-scrollbar type="track" :outer-style="{ height: '100%' }" style="height: 100%;overflow: auto">
 
                 <a-tree
+                  action-on-node-click="expand"
                     v-if="currentSelectSceneReport['skipped'] && currentSelectSceneReport['skipped'].length > 0"
                     :data="currentSelectSceneReport['skipped']"
                     :fieldNames="{

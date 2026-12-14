@@ -89,6 +89,7 @@
               <a-input-search v-model="treeKeyword" :placeholder="$t('qa.testPlan.tree.searchPlaceholder')" allow-clear size="small" class="tree-search" />
               <div class="case-tree-scroll">
                 <a-tree
+                  action-on-node-click="expand"
                   v-model:expanded-keys="treeExpandedKeys"
                   :data="filteredTreeData"
                   :field-names="treeFieldNames"

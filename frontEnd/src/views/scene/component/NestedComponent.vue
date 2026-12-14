@@ -4,6 +4,7 @@
       <a-row style="align-items: center; gap: 12px;">
         <a-checkbox v-if="hasStepUpdatePermission || hasStepDeletePermission" style="margin-left: 18px;margin-bottom: 20px" :disabled="mutationsLocked" @change="checkAllNode">{{ $t('scene.export.selectAll') }}</a-checkbox>
         <a-tree
+          action-on-node-click="expand"
             ref="treeRef"
             style="width: 100%"
             :data="displayList"

@@ -512,6 +512,8 @@ export default {
     'api.param.colStatus': 'Status',
     'api.param.colType': 'Type',
     'api.param.colValue': 'Value',
+    'api.param.cookieOverrideHint': 'Same name as a cookie in the current environment: this API value wins and the environment value is overridden when the request is sent (cookie names are case-sensitive)',
+    'api.param.cookieOverrideTag': 'Overrides env',
     'api.param.descPlaceholder': 'Description',
     'api.param.integerPlaceholder': 'Integer',
     'api.param.itemPlaceholder': 'Item value',

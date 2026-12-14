@@ -49,6 +49,7 @@
                 style="height: 100%; overflow-x: hidden; overflow-y: auto;"
             >
               <a-tree :data="treeData"
+                      action-on-node-click="expand"
                       style="margin-top: 4px"
                       :selected-keys="[selectedFolder]"
                       block-node

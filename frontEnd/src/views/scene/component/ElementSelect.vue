@@ -23,6 +23,7 @@
               </a-button>
               <div class="element-tree-scroll">
                 <a-tree :data="folderTree"
+                        action-on-node-click="expand"
                         :selected-keys="selectedFolder"
                         block-node
                         show-line

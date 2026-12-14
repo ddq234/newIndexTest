@@ -51,6 +51,7 @@
           block-node
           ref="apiTreeRef"
           :draggable="hasApiUpdatePermission"
+          action-on-node-click="expand"
           @drop="onDrop"
           @drag-start="isDragging = true"
           @drag-end="isDragging = false"

@@ -270,6 +270,7 @@
           <a-input-search v-model="moduleKeyword" :placeholder="$t('qa.bug.searchModule')" style="margin-bottom: 8px;" size="small" />
           <a-scrollbar style="flex: 1; overflow: auto;">
             <a-tree
+              action-on-node-click="expand"
               :data="filteredModuleTree"
               :field-names="{ key: 'id', title: 'moduleName' }"
               :default-expand-all="true"
