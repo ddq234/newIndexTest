@@ -512,7 +512,8 @@
           <a-input v-model="dbForm.userName" placeholder="root" />
         </a-form-item>
         <a-form-item :label="$t('components.envConfig.password')">
-          <a-input-password v-model="dbForm.password" :placeholder="$t('components.envConfig.password')" />
+          <a-input-password v-model="dbForm.password"
+                            :placeholder="editingDbIndex !== null ? $t('components.envConfig.passwordKeepPlaceholder') : $t('components.envConfig.password')" />
         </a-form-item>
         <a-form-item :label="$t('components.envConfig.charset')">
           <a-input v-model="dbForm.charset" placeholder="utf8mb4" />
@@ -734,7 +735,7 @@
         userName: record.userName,
         password: record.password,
         charset: record.charset || 'utf8mb4',
-      });
+      }, currentEnvData.value?.id);
       testConnResult.value = data;
       if (data.success) {
         Message.success(t('components.envConfig.connectSuccess', { version: data.dbVersion || '', latency: data.latencyMs }));
@@ -1155,6 +1156,8 @@
   };
 
   // 数据库操作
+  /** 后端返回的密码占位符：表示已保存密码但不回显，编辑时清空输入框，留空即不修改 */
+  const PASSWORD_MASK = '******';
   const dbModalVisible = ref(false);
   const editingDbIndex = ref<number | null>(null);
   const dbForm = reactive({
@@ -1196,7 +1199,7 @@
     dbForm.ip = db.ip || '';
     dbForm.port = db.port || '';
     dbForm.userName = db.userName || '';
-    dbForm.password = db.password || '';
+    dbForm.password = db.password === PASSWORD_MASK ? '' : (db.password || '');
     dbForm.charset = db.charset || 'utf8mb4';
     dbForm.description = db.description || '';
     testConnResult.value = null;

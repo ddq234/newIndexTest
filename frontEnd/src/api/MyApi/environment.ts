@@ -46,8 +46,11 @@ export function copyEnv(id: number) {
 
 /**
  * 测试数据库连接
+ * envId：编辑已保存的连接时，密码为掩码，由后端按环境配置取回旧密码
  */
-export function testDbConnectionApi(param: DataBaseParameter) {
-    return axios.post('/api/env/db/testConnection', param);
+export function testDbConnectionApi(param: DataBaseParameter, envId?: number) {
+    return axios.post('/api/env/db/testConnection', param, {
+        params: envId ? {envId} : {}
+    });
 }
 

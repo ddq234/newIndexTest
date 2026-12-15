@@ -4,6 +4,7 @@ import cn.dev33.satoken.util.SaResult;
 import com.baomidou.mybatisplus.extension.service.IService;
 import com.mokatest.platform.demos.api.domain.Environment;
 import com.mokatest.platform.demos.api.domain.dto.AddEnvDTO;
+import com.mokatest.platform.demos.api.domain.requestModel.DataBaseParameter;
 
 /**
  * @author: JingLong
@@ -19,4 +20,9 @@ public interface EnvironmentService extends IService<Environment> {
     SaResult copy(Integer targetId);
 
     SaResult deleteEnv(Integer id);
+
+    /**
+     * 测试数据库连接。envId 用于在密码为掩码/空时取回当前团队环境中已保存的密码。
+     */
+    SaResult testDbConnection(DataBaseParameter param, Integer envId);
 }

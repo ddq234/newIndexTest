@@ -176,6 +176,7 @@ export default {
   'components.envConfig.dbNamePlaceholder': 'Database name',
   'components.envConfig.username': 'Username',
   'components.envConfig.password': 'Password',
+  'components.envConfig.passwordKeepPlaceholder': 'Saved password is not shown; leave blank to keep it',
   'components.envConfig.charset': 'Charset',
   'components.envConfig.remark': 'Remark',
   'components.envConfig.remarkPlaceholder': 'Remark',

@@ -176,6 +176,7 @@ export default {
   'components.envConfig.dbNamePlaceholder': '库名',
   'components.envConfig.username': '用户名',
   'components.envConfig.password': '密码',
+  'components.envConfig.passwordKeepPlaceholder': '已保存的密码不会回显，留空表示不修改',
   'components.envConfig.charset': '编码集',
   'components.envConfig.remark': '备注',
   'components.envConfig.remarkPlaceholder': '备注说明',

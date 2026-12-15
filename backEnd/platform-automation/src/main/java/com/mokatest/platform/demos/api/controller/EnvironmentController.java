@@ -4,8 +4,6 @@ import cn.dev33.satoken.annotation.SaCheckPermission;
 import cn.dev33.satoken.util.SaResult;
 import com.mokatest.platform.demos.api.domain.dto.AddEnvDTO;
 import com.mokatest.platform.demos.api.domain.requestModel.DataBaseParameter;
-import com.mokatest.platform.demos.api.domain.vo.DbTestResult;
-import com.mokatest.platform.demos.api.service.ConnectionPoolManager;
 import com.mokatest.platform.demos.api.service.EnvironmentService;
 import jakarta.annotation.Resource;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -30,9 +28,6 @@ public class EnvironmentController {
 
     @Resource
     private EnvironmentService environmentService;
-
-    @Resource
-    private ConnectionPoolManager connectionPoolManager;
 
     /**
      * 保存或更新环境
@@ -77,14 +72,13 @@ public class EnvironmentController {
     /**
      * 测试数据库连接（不持久化，仅验证连通性）
      * 权限：auto:env:update
+     *
+     * envId：可选。编辑已保存的连接时前端只持有掩码，传当前环境 id 让后端取回旧密码。
      */
     @SaCheckPermission("auto:env:update")
     @PostMapping("db/testConnection")
-    public SaResult testDbConnection(@RequestBody DataBaseParameter param) {
-        if (param == null) {
-            return SaResult.error("缺少数据库连接参数");
-        }
-        DbTestResult result = connectionPoolManager.testConnection(param);
-        return SaResult.ok().setData(result);
+    public SaResult testDbConnection(@RequestBody DataBaseParameter param,
+                                     @RequestParam(name = "envId", required = false) Integer envId) {
+        return environmentService.testDbConnection(param, envId);
     }
 }

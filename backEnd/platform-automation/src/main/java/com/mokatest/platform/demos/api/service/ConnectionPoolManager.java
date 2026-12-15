@@ -1,5 +1,6 @@
 package com.mokatest.platform.demos.api.service;
 
+import com.mokatest.platform.demos.ai.util.AesCryptoUtil;
 import com.mokatest.platform.demos.api.domain.apiEnum.DataBaseType;
 import com.mokatest.platform.demos.api.domain.requestModel.DataBaseParameter;
 import com.mokatest.platform.demos.api.domain.vo.DbTestResult;
@@ -56,7 +57,7 @@ public class ConnectionPoolManager {
         loadDriver(param.getDataBaseType());
 
         long start = System.currentTimeMillis();
-        try (Connection conn = DriverManager.getConnection(url, param.getUserName(), param.getPassword())) {
+        try (Connection conn = DriverManager.getConnection(url, param.getUserName(), decryptPassword(param.getPassword()))) {
             if (!conn.isValid(5)) {
                 return DbTestResult.fail("连接验证失败：isValid 返回 false");
             }
@@ -97,7 +98,7 @@ public class ConnectionPoolManager {
         HikariConfig config = new HikariConfig();
         config.setJdbcUrl(buildJdbcUrl(param));
         config.setUsername(param.getUserName());
-        config.setPassword(param.getPassword());
+        config.setPassword(decryptPassword(param.getPassword()));
         config.setMaximumPoolSize(5);
         config.setMinimumIdle(1);
         config.setConnectionTimeout(10000);       // 10s
@@ -106,6 +107,13 @@ public class ConnectionPoolManager {
         config.setPoolName("HikariPool-" + param.getName());
 
         return new HikariDataSource(config);
+    }
+
+    /**
+     * 数据库密码解密；历史明文数据 decrypt 会原样返回，保持兼容。
+     */
+    private String decryptPassword(String password) {
+        return AesCryptoUtil.decrypt(password);
     }
 
     /**
