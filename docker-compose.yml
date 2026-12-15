@@ -98,6 +98,8 @@ services:
       # 注册开关（默认关闭）：需要临时开放注册时，改 .env 后 docker compose up -d backend
       REGISTER_ENABLED: ${REGISTER_ENABLED:-false}
       SMS_ENABLED: ${SMS_ENABLED:-false}
+      # 敏感配置加密密钥（AI API Key、环境数据库密码）；留空则使用内置默认值（仅适合开发）
+      MOKATEST_AI_SECRET: ${MOKATEST_AI_SECRET:-}
       SMS_PROVIDER: ${SMS_PROVIDER:-log}
       # 远程调试（JDWP）：JDWP 无鉴权，端口只绑宿主机回环 + SSH 隧道访问，
       # 切勿把 5005 加进云防火墙；不需要调试时在 .env 里把 BACKEND_JDWP_OPTS 置空
