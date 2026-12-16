@@ -147,6 +147,32 @@ MySQL 只绑定宿主机 `127.0.0.1:3306`，公网不可达，用 IDEA 自带的
    认证用密码或私钥），代理主机 `127.0.0.1`、代理端口 `3306`。
 4. 测试连接 → 确定。
 
+## 后端访问与错误日志
+
+Docker Compose 部署：在项目根目录执行 `docker compose up -d --build backend`，宿主机 `./logs/backend` 挂载到容器 `/app/logs`。非 Docker 启动默认使用进程工作目录下的 `logs/backend`。目录须允许后端写入，只向授权人员开放；每个后端实例使用独立目录，避免并发滚动。首次有记录时才创建相应文件。
+
+| 子目录 | 活动文件示例 | 用途 |
+| --- | --- | --- |
+| `access/` | `access-2026-12-16.0.log` | 一行一条 JSON，记录平台收到的 HTTP 请求，不是平台向被测接口发送的完整报文。 |
+| `error/` | `error-2026-12-16.0.log` | Logback ERROR 事件的时间、追踪 ID、日志来源以及可用的异常类型、调用栈；不复制原始消息。 |
+
+从浏览器网络面板获取响应头 `X-Trace-Id`，或从访问日志获取 `traceId`，在项目根目录查询：
+
+```bash
+# 查看当前文件最近的访问记录（只在已有访问记录时执行）
+tail -n 20 logs/backend/access/*.log
+# 查找同一请求的访问与错误记录，含压缩归档
+trace='替换成实际追踪ID'
+find logs/backend -type f \( -name '*.log' -o -name '*.log.gz' \) -exec zgrep -H -F -- "$trace" {} +
+```
+
+- 访问字段含时间、方法、路由模板、接口名、IP、用户、可用的团队/项目 ID、参数摘要、HTTP 状态、可用的 SaResult 业务码及耗时。即使 HTTP 为 200 也应检查业务码。普通业务失败不一定有错误堆栈。未登录标识为 `anonymous`；用户名从登录会话读取，旧会话可能需要重新登录。接口名维护在 `access-api-names.properties`，未映射时使用控制器和方法名。
+- 只提取白名单内的数字 ID、分页和枚举等顶层参数，批量 ID 最多 10 项。参数摘要最多 1 KiB，访问行最多 2 KiB，错误记录最多 32 KiB。不复制原始查询串、鉴权信息、文件、脚本、请求或响应正文。正常健康检查及 CORS 预检不记；异步请求在完成时汇总，WebSocket 记录握手、传输异常和关闭，不逐条记录消息。
+- 按北京时间自然日和大小双重滚动。写入下一条将超过 100,000,000 字节时先换卷，不拆分记录；每天从序号 0 开始，当天重启可续写。归档使用 `.log.gz`，最多保留含当天的 15 个自然日。
+- 后端启动时及运行期间每约 10 秒检查一次容量。`access/` 和 `error/` 的 `.log` 与 `.log.gz` 合并按文件字节数计量；超过 4 GiB 时，按日志日期、同日文件最后写入时间从最早依次删除，直到总量不超过 2 GiB。正在写入的文件计入总量但不删除。容量清理可能使实际保留不足 15 天；压缩临时文件、非日志文件、Docker 控制台日志和数据库审计不计入。
+- 可用 Spring 配置 `mokatest.logs.directory`、`mokatest.logs.slow-ms`（默认 2000）、`mokatest.logs.total-high-watermark`（默认 `4GB`，即 4 GiB）、`mokatest.logs.total-low-watermark`（默认 `2GB`，即 2 GiB）调整。两个水位替代原有的分目录归档限额。`mokatest.logs.trust-proxy` 默认关闭；Docker 配置开启，要求后端仅经可信 Nginx 访问且由其覆盖 `X-Real-IP`。
+- 异步队列满时写入方等待；异常终止或磁盘故障可能导致记录丢失。若未生成文件，请检查目录权限、磁盘空间及 `docker compose logs backend` 中的 `Request log I/O failed`。这里的脱敏与保留策略仅适用于上述新增文件，不改变已有控制台、Nginx 或数据库日志。
+
 ## 注册与短信验证码（默认关闭）
 
 注册默认关闭，需要开号时再临时打开，两级开关都在 `.env`：

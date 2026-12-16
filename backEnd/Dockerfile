@@ -71,4 +71,4 @@ EXPOSE 7529
 HEALTHCHECK --interval=30s --timeout=5s --start-period=120s --retries=3 \
   CMD wget -qO- http://localhost:7529/api/actuator/health || exit 1
 
-ENTRYPOINT ["sh", "-c", "java $JAVA_OPTS -jar app.jar"]
+ENTRYPOINT ["sh", "-c", "umask 027; exec java $JAVA_OPTS -jar app.jar"]

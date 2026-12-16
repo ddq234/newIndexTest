@@ -213,6 +213,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
         }
         authRateLimitService.clearLoginFailures(ip, username);
         StpUtil.login(user.getId());
+        StpUtil.getSession().set("accessLogUsername", user.getUsername());
         sysLoginLogService.record("LOGIN", user.getId(), username, user.getNickname(), true, null);
 
 //        UserVO userVO = new UserVO();

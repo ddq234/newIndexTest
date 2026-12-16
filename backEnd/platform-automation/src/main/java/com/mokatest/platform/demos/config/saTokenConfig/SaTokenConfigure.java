@@ -24,6 +24,9 @@ public class SaTokenConfigure implements WebMvcConfigurer {
     @Autowired
     private TeamContextInterceptor teamContextInterceptor;
 
+    @Autowired
+    private com.mokatest.platform.demos.accesslog.RequestLogAdvice requestLogAdvice;
+
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
         // 1. 团队上下文拦截器：最先执行，确保 @SaCheckPermission 能读到 teamId
@@ -37,6 +40,9 @@ public class SaTokenConfigure implements WebMvcConfigurer {
                 .excludePathPatterns("/file/image/**")
                 .excludePathPatterns("/file/preview/**")
                 .excludePathPatterns("/file/**");
+
+        // 在权限检查前获取路由和身份，包括被拒绝的请求。
+        registry.addInterceptor(requestLogAdvice);
 
         // 2. SaToken 登录校验拦截器，同时处理 @SaCheckPermission 权限注解
         //    注意：SSE（SseEmitter）完成时容器会以 ASYNC 类型二次分发请求，

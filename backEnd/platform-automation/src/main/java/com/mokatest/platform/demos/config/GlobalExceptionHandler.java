@@ -29,6 +29,7 @@ public class GlobalExceptionHandler {
     //使用全局异常
     @ExceptionHandler(RuntimeException.class)
     public SaResult handleRuntimeException(RuntimeException e) {
+        com.mokatest.platform.demos.accesslog.RequestLogAdvice.serverFailure(e);
         log.error("服务器异常", e);
         return SaResult.error().setMsg(e.getMessage() == null ? "服务器异常" : e.getMessage());
     }

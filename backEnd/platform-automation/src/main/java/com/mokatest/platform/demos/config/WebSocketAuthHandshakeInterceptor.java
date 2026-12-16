@@ -30,6 +30,8 @@ public class WebSocketAuthHandshakeInterceptor implements HandshakeInterceptor {
     @Override
     public boolean beforeHandshake(ServerHttpRequest request, ServerHttpResponse response,
                                    WebSocketHandler wsHandler, Map<String, Object> attributes) {
+        String traceId = org.slf4j.MDC.get("traceId");
+        if (traceId != null) attributes.put("accessTrace", traceId);
         // WebSocket 鉴权已移除，直接放行
         return true;
     }

@@ -71,6 +71,8 @@ services:
       dockerfile: Dockerfile
     image: mokatest/backend:latest
     container_name: mokatest-backend
+    volumes:
+      - ./logs/backend:/app/logs
     depends_on:
       mysql:
         condition: service_healthy

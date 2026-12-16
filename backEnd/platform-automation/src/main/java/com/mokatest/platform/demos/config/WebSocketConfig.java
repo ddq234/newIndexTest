@@ -18,14 +18,17 @@ public class WebSocketConfig implements WebSocketConfigurer {
     @Autowired
     private WebSocketAuthHandshakeInterceptor handshakeInterceptor;
 
+    @Autowired
+    private com.mokatest.platform.demos.accesslog.SocketLog socketLog;
+
     @Override
     public void registerWebSocketHandlers(WebSocketHandlerRegistry registry) {
-        registry.addHandler(debugWebSocketHandler, "/ws/debug")
+        registry.addHandler(socketLog.wrap(debugWebSocketHandler, "/api/ws/debug"), "/ws/debug")
                 .addInterceptors(handshakeInterceptor)
                 .setAllowedOrigins("*");
 
         // API 场景调试独立通道（与 UI 自动化的 /ws/debug 完全隔离）
-        registry.addHandler(apiSceneDebugWebSocketHandler, "/ws/apiSceneDebug")
+        registry.addHandler(socketLog.wrap(apiSceneDebugWebSocketHandler, "/api/ws/apiSceneDebug"), "/ws/apiSceneDebug")
                 .addInterceptors(handshakeInterceptor)
                 .setAllowedOrigins("*");
     }

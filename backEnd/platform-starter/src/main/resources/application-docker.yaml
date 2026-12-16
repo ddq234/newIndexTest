@@ -69,6 +69,12 @@ logging:
   pattern:
     console: "%d{HH:mm:ss} [%thread] %-5level %logger{36} - %msg%n"
 
+# 仅在后端端口不对外暴露且由前置 nginx 覆盖 X-Real-IP 时启用。
+mokatest:
+  logs:
+    directory: /app/logs
+    trust-proxy: true
+
 # QA 模块：服务器部署默认启用
 module:
   qa:
